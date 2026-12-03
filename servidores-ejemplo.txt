@@ -1,0 +1,28 @@
+# Servidores SSH públicos muy usados, para: zsh ssh-postcuantico-mac.sh --servidores servidores-ejemplo.txt
+# Formato: nombre  dirección  [puerto]   (puerto 22 si no se indica). Solo se muestra el nombre.
+# Solo se negocia el intercambio de claves: no se inicia sesión ni se envía ninguna clave privada.
+# El usuario (git@, aur@) no influye en el resultado; es el que usa cada servicio.
+
+# --- Forjas de código ---
+GitHub              git@github.com
+GitHub-443          git@ssh.github.com        443
+GitLab              git@gitlab.com
+GitLab-443          git@altssh.gitlab.com     443
+Bitbucket           git@bitbucket.org
+Bitbucket-443       git@altssh.bitbucket.org  443
+Codeberg            git@codeberg.org
+Gitea               git@gitea.com
+SourceHut           git@git.sr.ht
+Azure-DevOps        git@ssh.dev.azure.com
+HuggingFace         git@hf.co
+
+# --- Proyectos de software libre ---
+GNOME-GitLab        git@ssh.gitlab.gnome.org
+Debian-Salsa        git@salsa.debian.org
+Arch-AUR            aur@aur.archlinux.org
+Launchpad           git.launchpad.net
+
+# --- Tus equipos (descomenta y pon tus datos; no se mostrarán) ---
+# Router            192.168.x.1
+# NAS1              192.168.x.11              22
+# NAS2              192.168.x.12              22

@@ -1,0 +1,3 @@
+# Finales de línea LF siempre: así la suma SHA-256 es la misma en todos los sistemas.
+* text=auto eol=lf
+*.sh text eol=lf
