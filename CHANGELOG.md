@@ -1,5 +1,11 @@
 # Cambios
 
+## 1.5.0 (2026-12-03)
+
+- El resultado va primero: el paso 2 muestra el primer método que ofrece el Mac.
+- El paso 3 ("Por qué") junta las dos causas del orden: el ajuste de Apple, con lo que pide, y las líneas de `~/.ssh/config`, que tienen prioridad.
+- Cuatro pasos en lugar de cinco.
+
 ## 1.4.1 (2026-12-03)
 
 - Textos: "no post-cuántico" en lugar de "clásico" para los métodos sin protección post-cuántica.

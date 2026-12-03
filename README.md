@@ -57,19 +57,16 @@ macOS 27.2.1
 ssh: /usr/bin/ssh (OpenSSH_10.5p1, LibreSSL 3.3.6).
   Métodos post-cuánticos: mlkem768x25519-sha256, sntrup761x25519-sha512, sntrup761x25519-sha512@openssh.com. Correcto.
 
-== 2. Ajuste de Apple ==
-Ajuste: apple (/etc/ssh/crypto/apple.conf). En uso.
-KexAlgorithms ^ecdh-sha2-nistp256
-Efecto: pone primero ecdh-sha2-nistp256 (no post-cuántico).
-
-== 3. Primer método ==
+== 2. Primer método ==
 /usr/bin/ssh: ecdh-sha2-nistp256 (no post-cuántico).
 
-== 4. Origen ==
-No hay ~/.ssh/config.
+== 3. Por qué ==
+Ajuste de Apple: apple (/etc/ssh/crypto/apple.conf). En uso.
+  KexAlgorithms ^ecdh-sha2-nistp256. Pide poner primero ecdh-sha2-nistp256 (no post-cuántico).
+Tu ~/.ssh/config: no existe.
 El primer método viene del sistema: ecdh-sha2-nistp256 (no post-cuántico).
 
-== 5. Historial ==
+== 4. Historial ==
 Este script no ha hecho cambios en tu usuario.
 
 == Resultado ==

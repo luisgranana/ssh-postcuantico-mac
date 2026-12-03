@@ -1,5 +1,5 @@
 #!/bin/zsh
-# ssh-postcuantico-mac.sh, versión 1.4.1
+# ssh-postcuantico-mac.sh, versión 1.5.0
 #
 # QUÉ HACE
 #   Revisa cómo protege tu Mac las conexiones SSH: las que usan, por ejemplo, git con
@@ -50,11 +50,13 @@
 #      corregir fallos sin cambiar el número de versión. Por eso LibreSSL aparece con una versión
 #      antigua incluso en un macOS al día; además, los métodos post-cuánticos de OpenSSH
 #      no dependen de LibreSSL. Para saber si tu Mac está al día, usa --actualizaciones.
-#   2. Ajuste de Apple: si existe, qué dice y si ssh lo usa.
-#   3. Primer método: el método que tu Mac ofrece primero a los servidores.
-#   4. Origen: qué línea de tu ~/.ssh/config cambia el orden, si hay alguna, y quién la
-#      puso. "Manual" significa que no la puso este script.
-#   5. Historial (solo con --comprobar): cada cambio de este script, con el antes y el
+#   2. Primer método: el método que tu Mac ofrece primero a los servidores. Es el
+#      resultado que importa.
+#   3. Por qué: las dos cosas que deciden el orden. Primero, el ajuste de Apple (si
+#      existe, qué pide y si ssh lo usa). Después, las líneas de tu ~/.ssh/config, que
+#      ssh lee antes y tienen prioridad. "Manual" significa que la línea no la puso este
+#      script. Al final, cuál sería el primer método sin tu ~/.ssh/config.
+#   4. Historial (solo con --comprobar): cada cambio de este script, con el antes y el
 #      después.
 #   Resultado: opción usada, estado, cambios en el Mac y siguiente paso.
 #
@@ -97,7 +99,7 @@ emulate zsh
 setopt no_unset pipe_fail
 
 readonly SCRIPT=${0:A}
-readonly VERSION='1.4.1'
+readonly VERSION='1.5.0'
 
 # Marcas que deja en ~/.ssh/config (no cambiar: así se reconocen instalaciones anteriores)
 readonly MARCA='# ssh-postcuantico-mac: línea añadida por ssh-postcuantico-mac.sh (no borrar esta marca a mano)'
@@ -285,11 +287,13 @@ paso_mac() {
 typeset -g POLITICA_RESTRICTIVA=0   # 1 = el sistema solo permite una lista cerrada (p. ej. FIPS)
 typeset -g POLITICA_NOMBRE=''
 
-paso_politica() {
-  titulo "2. Ajuste de Apple"
+# 3. Por qué: primero el ajuste del sistema, después tu ~/.ssh/config
+paso_porque() {
+  titulo "3. Por qué"
   POLITICA_RESTRICTIVA=0; POLITICA_NOMBRE=''
   politica_ficheros
   politica_efecto
+  paso_origen
 }
 
 politica_ficheros() {
@@ -297,7 +301,7 @@ politica_ficheros() {
   local cc=/etc/ssh/crypto.conf destino='' ruta='' incluye_d=0 incluye_cc='' f l valor
 
   if [[ ! -e $cc && ! -L $cc ]]; then
-    di "No hay ajuste de Apple. ssh usa su orden de fábrica."
+    di "Ajuste de Apple: no hay. ssh usa su orden de fábrica."
     return 0
   fi
   if [[ -L $cc ]]; then
@@ -305,7 +309,7 @@ politica_ficheros() {
     if [[ $destino == /* ]]; then ruta=$destino; else ruta="/etc/ssh/$destino"; fi
     POLITICA_NOMBRE=${${destino:t}%.conf}
     if [[ ! -e $cc ]]; then
-      di "Ajuste: enlace a $ruta. El fichero no existe. Sin efecto."
+      di "Ajuste de Apple: enlace a $ruta. El fichero no existe. Sin efecto."
       return 0
     fi
   else
@@ -313,7 +317,7 @@ politica_ficheros() {
     ruta=$cc
   fi
   if [[ ! -r $cc ]]; then
-    di "Ajuste: $POLITICA_NOMBRE ($ruta). Sin permiso de lectura."
+    di "Ajuste de Apple: $POLITICA_NOMBRE ($ruta). Sin permiso de lectura."
     return 0
   fi
 
@@ -322,26 +326,27 @@ politica_ficheros() {
     grep -qiE -e '^[[:space:]]*include[[:space:]=]+[^#]*crypto\.conf' -- "$f" 2>/dev/null && { incluye_cc=${f:t}; break }
   done
   if (( incluye_d )) && [[ -n $incluye_cc ]]; then
-    di "Ajuste: $POLITICA_NOMBRE ($ruta). En uso."
+    di "Ajuste de Apple: $POLITICA_NOMBRE ($ruta). En uso."
   else
-    di "Ajuste: $POLITICA_NOMBRE ($ruta). No está en uso: ssh no lo carga."
+    di "Ajuste de Apple: $POLITICA_NOMBRE ($ruta). No está en uso: ssh no lo carga."
   fi
 
   l=$(grep -iE -e '^[[:space:]]*kexalgorithms([[:space:]]|=)' -- "$cc" | head -1)
   if [[ -z $l ]]; then
-    di "No cambia el intercambio de claves."
+    di "  No cambia el intercambio de claves."
     return 0
   fi
-  di "${l##[[:space:]]#}"
   valor=${${l#*(#i)kexalgorithms}//[[:space:]=]/}
+  l=${l##[[:space:]]#}
   # Sin ^, + ni -, la línea sustituye la lista entera: es una lista cerrada (como fips.conf).
+  # Aquí se dice lo que el ajuste pide; el resultado real está en el paso 2.
   if [[ $valor != [\^+-]* || $POLITICA_NOMBRE == (#i)*fips* ]]; then
     POLITICA_RESTRICTIVA=1
-    di "Efecto: lista cerrada. Solo permite estos métodos."
+    di "  $l. Lista cerrada: solo permite estos métodos."
   elif [[ $valor == \^* ]]; then
-    di "Efecto: pone primero ${${valor#\^}%%,*} ($(tipo "${${valor#\^}%%,*}"))."
+    di "  $l. Pide poner primero ${${valor#\^}%%,*} ($(tipo "${${valor#\^}%%,*}"))."
   else
-    di "Efecto: añade o quita métodos. No cambia el primero."
+    di "  $l. Añade o quita métodos. No cambia el primero."
   fi
 }
 
@@ -356,7 +361,7 @@ politica_efecto() {
   if [[ -n $sin && ",$sin," != *,(mlkem|sntrup)* ]]; then
     POLITICA_RESTRICTIVA=1
     POLITICA_NOMBRE='configuración del sistema'
-    di "Efecto de la configuración del sistema: lista cerrada. No permite métodos post-cuánticos."
+    di "La configuración del sistema es una lista cerrada: no permite métodos post-cuánticos."
   fi
 }
 
@@ -365,7 +370,7 @@ politica_efecto() {
 typeset -g ESTADO_OK=0
 
 paso_orden() {
-  titulo "3. Primer método"
+  titulo "2. Primer método"
   local bin lista primero motivo
   ESTADO_OK=1
   for bin in $CLIENTES; do
@@ -389,7 +394,6 @@ paso_orden() {
 
 paso_origen() {
   setopt local_options extended_glob   # para [[:space:]]#
-  titulo "4. Origen"
   local -a lineas=()
   local primer_bloque='' l n texto anterior origen ambito
   if [[ -f $CFG ]]; then
@@ -397,9 +401,9 @@ paso_origen() {
     lineas=( ${(f)"$(grep -niE -e '^[[:space:]]*kexalgorithms([[:space:]]|=)' -- "$CFG")"} )
   fi
   if [[ ! -f $CFG ]]; then
-    di "No hay ~/.ssh/config."
+    di "Tu ~/.ssh/config: no existe."
   elif (( ${#lineas} == 0 )); then
-    di "~/.ssh/config no tiene líneas KexAlgorithms."
+    di "Tu ~/.ssh/config: sin líneas KexAlgorithms."
   else
     for l in $lineas; do
       n=${l%%:*}; texto=${${l#*:}##[[:space:]]#}
@@ -408,12 +412,16 @@ paso_origen() {
       if [[ $anterior == ($MARCA|$MARCA_ANTIGUA) ]]; then origen='este script'; else origen='manual'; fi
       if [[ -z $primer_bloque ]] || (( n < primer_bloque )); then ambito='todas las conexiones'
       else ambito='solo algunos servidores (bloque Host o Match)'; fi
-      di "~/.ssh/config, línea $n: $texto"
-      di "  Origen: $origen. Ámbito: $ambito."
+      di "Tu ~/.ssh/config, línea $n: $texto"
+      if [[ $ambito == 'todas las conexiones' ]]; then
+        di "  Origen: $origen. Ámbito: $ambito. Tiene prioridad sobre la configuración del sistema."
+      else
+        di "  Origen: $origen. Ámbito: $ambito."
+      fi
     done
   fi
   if [[ -f $CFG ]] && grep -qiE -e '^[[:space:]]*include([[:space:]]|=)' -- "$CFG"; then
-    di "~/.ssh/config carga otros ficheros (Include). Pueden cambiar el orden."
+    di "Tu ~/.ssh/config carga otros ficheros (Include). Pueden cambiar el orden."
   fi
 
   # Con el ssh de Apple se compara con y sin tu config. Antes se comprueba que el cálculo
@@ -443,7 +451,7 @@ lineas_kex() {   # líneas KexAlgorithms de un fichero, con número (solo nombre
 }
 
 paso_historial() {
-  titulo "5. Historial"
+  titulo "4. Historial"
   local c
   local -a copias con_fecha=()
   for c in "$DIR_SSH/$PREFIJO_BAK"*(N.) "$DIR_SSH/$PREFIJO_BAK_ANTIGUO"*(N.); do
@@ -543,7 +551,7 @@ aplicar() {
     return 1
   }
 
-  titulo "5. Mejora"
+  titulo "4. Mejora"
   di "Línea para el principio de ~/.ssh/config:"
   di "  $linea"
   di "Efecto: los métodos post-cuánticos van primero. Los demás siguen disponibles para servidores antiguos."
@@ -609,7 +617,7 @@ aplicar() {
   SIGUIENTE+="El cambio es solo para tu usuario. En otras cuentas u otros Mac, ejecuta el script otra vez."
   BAK_EN_CURSO=''
 
-  titulo "6. Verificación"
+  titulo "5. Verificación"
   local bin lista fallo=0
   for bin in $CLIENTES; do
     lista=$(lista_kex "$bin") || lista=''
@@ -857,9 +865,8 @@ esac
 cabecera
 comprobar_fichero_config
 paso_mac
-paso_politica
 paso_orden
-paso_origen
+paso_porque
 [[ $modo == --comprobar ]] && paso_historial
 
 if ya_aplicado; then
