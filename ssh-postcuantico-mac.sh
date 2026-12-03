@@ -1,5 +1,5 @@
 #!/bin/zsh
-# ssh-postcuantico-mac.sh, versión 1.4.0
+# ssh-postcuantico-mac.sh, versión 1.4.1
 #
 # QUÉ HACE
 #   Revisa cómo protege tu Mac las conexiones SSH: las que usan, por ejemplo, git con
@@ -8,15 +8,15 @@
 #
 #   El script se fija en el "intercambio de claves". Es el momento en que tu Mac y el
 #   servidor acuerdan la clave secreta de la conexión. Hay dos tipos de método:
-#   - Clásico: es seguro hoy.
-#   - Post-cuántico: combina uno clásico con otro diseñado para resistir a los futuros
+#   - No post-cuántico (también llamado clásico): es seguro hoy.
+#   - Post-cuántico: combina uno de los de siempre con otro diseñado para resistir a los futuros
 #     ordenadores cuánticos. Protege también lo que se transmite hoy frente a quien lo
 #     grabe para descifrarlo en el futuro.
 #   Tu Mac ofrece una lista de métodos en orden. El servidor elige el primero de la
 #   lista que también admite. Por eso importa cuál va primero.
 #
 #   En algunos Mac, un ajuste de Apple (/etc/ssh/crypto.conf) pone primero un método
-#   clásico. Ocurre, por ejemplo, en Mac que vienen de fábrica con macOS 26. Algunos Mac
+#   no post-cuántico. Ocurre, por ejemplo, en Mac que vienen de fábrica con macOS 26. Algunos Mac
 #   antiguos que se han ido actualizando no tienen ese ajuste. Ejecuta --comprobar para
 #   ver tu caso. La mejora es una sola línea al principio de tu ~/.ssh/config, que ssh
 #   lee antes que el ajuste de Apple.
@@ -97,7 +97,7 @@ emulate zsh
 setopt no_unset pipe_fail
 
 readonly SCRIPT=${0:A}
-readonly VERSION='1.4.0'
+readonly VERSION='1.4.1'
 
 # Marcas que deja en ~/.ssh/config (no cambiar: así se reconocen instalaciones anteriores)
 readonly MARCA='# ssh-postcuantico-mac: línea añadida por ssh-postcuantico-mac.sh (no borrar esta marca a mano)'
@@ -155,7 +155,7 @@ trap 'print; [[ -n $BAK_EN_CURSO ]] && rm -f -- "$BAK_EN_CURSO"; BAK_EN_CURSO=""
       ESTADO="interrumpido."; print -u2 "Interrumpido. No hay cambios."; exit 2' INT TERM HUP
 
 es_pq() { [[ $1 == (mlkem|sntrup)* ]] }   # cualquier método post-cuántico (híbrido) de OpenSSH
-tipo()  { if es_pq "$1"; then print -r -- 'post-cuántico'; else print -r -- 'clásico'; fi }
+tipo()  { if es_pq "$1"; then print -r -- 'post-cuántico'; else print -r -- 'no post-cuántico'; fi }
 
 preguntar_si() {   # 0 si la respuesta empieza por s o S
   local r
@@ -379,7 +379,7 @@ paso_orden() {
     if es_pq "$primero"; then
       di "$bin: $primero (post-cuántico). Correcto."
     else
-      di "$bin: $primero (clásico)."
+      di "$bin: $primero (no post-cuántico)."
       ESTADO_OK=0
     fi
   done
@@ -532,10 +532,10 @@ aplicar() {
     local -a sin_pq=()
     for bin in $CLIENTES; do [[ -z $(pq_admitidos "$bin") ]] && sin_pq+=("$bin"); done
     if (( ${#sin_pq} == ${#CLIENTES} )); then
-      ESTADO='clásico. Esta versión de ssh no tiene métodos post-cuánticos.'
+      ESTADO='no post-cuántico. Esta versión de ssh no tiene métodos post-cuánticos.'
       SIGUIENTE='Siguiente paso: actualiza macOS y ejecuta el script otra vez.'
     else
-      ESTADO='clásico. No todos los ssh del Mac tienen métodos post-cuánticos.'
+      ESTADO='no post-cuántico. No todos los ssh del Mac tienen métodos post-cuánticos.'
       di "ssh sin métodos post-cuánticos:"
       for bin in $sin_pq; do di "  $bin ($("$bin" -V 2>&1))"; done
       SIGUIENTE="Siguiente paso: actualiza ese ssh (Homebrew: brew upgrade openssh) y ejecuta el script otra vez."
@@ -546,13 +546,13 @@ aplicar() {
   titulo "5. Mejora"
   di "Línea para el principio de ~/.ssh/config:"
   di "  $linea"
-  di "Efecto: los métodos post-cuánticos van primero. Los clásicos siguen disponibles para servidores antiguos."
+  di "Efecto: los métodos post-cuánticos van primero. Los demás siguen disponibles para servidores antiguos."
   if [[ -f $CFG ]]; then di "Antes del cambio, el script guarda una copia de ~/.ssh/config."
   else di "No hay ~/.ssh/config. El script lo crea con esta línea."; fi
 
   validar_linea "$linea" || {
     di "Prueba previa: error."
-    ESTADO='clásico. La prueba previa de la línea no es correcta.'
+    ESTADO='no post-cuántico. La prueba previa de la línea no es correcta.'
     return 1
   }
   di "Prueba previa (en un fichero aparte): correcta."
@@ -566,7 +566,7 @@ aplicar() {
       print -r -- "$otras" | sed 's/^\([0-9]*\):[[:space:]]*/  línea \1: /'
       di "La línea nueva tiene prioridad. Un servidor antiguo puede dejar de conectar."
       di "Si ocurre, ejecuta el script con --deshacer."
-      preguntar_si "¿Continuar?" || { ESTADO='clásico. Mejora cancelada.'; return 1 }
+      preguntar_si "¿Continuar?" || { ESTADO='no post-cuántico. Mejora cancelada.'; return 1 }
     fi
   fi
 
@@ -578,11 +578,11 @@ aplicar() {
     local r
     [[ -t 0 ]] || error "no hay una Terminal para responder." "Ejecuta el script en Terminal."
     read -r "r?Para continuar, escribe ANULAR. Para cancelar, pulsa Intro: "
-    [[ $r == ANULAR ]] || { ESTADO='clásico. Mejora cancelada.'; return 1 }
+    [[ $r == ANULAR ]] || { ESTADO='no post-cuántico. Mejora cancelada.'; return 1 }
   fi
 
   print
-  preguntar_si "¿Aplicar la mejora?" || { ESTADO='clásico. Mejora cancelada.'; SIGUIENTE=''; return 1 }
+  preguntar_si "¿Aplicar la mejora?" || { ESTADO='no post-cuántico. Mejora cancelada.'; SIGUIENTE=''; return 1 }
 
   local creo_dir=0
   if [[ ! -d $DIR_SSH ]]; then
@@ -631,7 +631,7 @@ aplicar() {
       QUE_CAMBIO='línea añadida (sin verificar).'
       SIGUIENTE="Revisa ~/.ssh/config. Copia del estado anterior: ~/.ssh/${bak:t}"
     else
-      ESTADO='clásico. La verificación falló.'
+      ESTADO='no post-cuántico. La verificación falló.'
       QUE_CAMBIO='ninguno. El script restauró el estado anterior.'
       (( creo_dir )) && QUE_CAMBIO+=' Queda la carpeta ~/.ssh vacía.'
       SIGUIENTE=''
@@ -705,18 +705,18 @@ probar_uno() {   # solo muestra el nombre elegido y el método acordado
   elif es_pq "$kex"; then
     di "$etiqueta: $kex (post-cuántico)."; N_PQ+=1
   elif [[ $CLIENTE_PQ == no ]]; then
-    di "$etiqueta: $kex (clásico). Tu Mac ofrece primero un método clásico. Aplica la mejora y comprueba otra vez."; N_CLASICO+=1
+    di "$etiqueta: $kex (no post-cuántico). Tu Mac ofrece primero un método no post-cuántico. Aplica la mejora y comprueba otra vez."; N_CLASICO+=1
   else
-    di "$etiqueta: $kex (clásico). El servidor no admite métodos post-cuánticos."; N_CLASICO+=1
+    di "$etiqueta: $kex (no post-cuántico). El servidor no admite métodos post-cuánticos."; N_CLASICO+=1
   fi
 }
 
 resumen_servidores() {
   print
-  di "Total: $N_PQ post-cuántico, $N_CLASICO clásico, $N_FALLO sin conexión."
+  di "Total: $N_PQ post-cuántico, $N_CLASICO no post-cuántico, $N_FALLO sin conexión."
   di "Nota: con ProxyJump, el resultado es el del primer servidor de la cadena."
   # En --servidores, el total es el estado. En el modo guiado, el estado del Mac no cambia.
-  [[ $modo == --servidores ]] && ESTADO="$N_PQ post-cuántico, $N_CLASICO clásico, $N_FALLO sin conexión."
+  [[ $modo == --servidores ]] && ESTADO="$N_PQ post-cuántico, $N_CLASICO no post-cuántico, $N_FALLO sin conexión."
   return 0
 }
 
@@ -867,7 +867,7 @@ if ya_aplicado; then
     ESTADO='post-cuántico. La mejora de este script está aplicada.'
     exit 0
   fi
-  ESTADO='clásico. La marca de este script está en ~/.ssh/config, pero la línea no funciona.'
+  ESTADO='no post-cuántico. La marca de este script está en ~/.ssh/config, pero la línea no funciona.'
   SIGUIENTE="Siguiente paso: ejecuta \"zsh ${SCRIPT:t} --deshacer\" y después \"zsh ${SCRIPT:t}\"."
   exit 1
 fi
@@ -883,10 +883,10 @@ fi
 
 if [[ $modo == --comprobar ]]; then
   if (( POLITICA_RESTRICTIVA )); then
-    ESTADO="clásico. El Mac usa una lista cerrada de métodos ($POLITICA_NOMBRE)."
+    ESTADO="no post-cuántico. El Mac usa una lista cerrada de métodos ($POLITICA_NOMBRE)."
     SIGUIENTE="Siguiente paso: consulta al administrador del Mac antes de aplicar la mejora."
   else
-    ESTADO='clásico. Se puede mejorar.'
+    ESTADO='no post-cuántico. Se puede mejorar.'
     SIGUIENTE="Siguiente paso: ejecuta \"zsh ${SCRIPT:t}\". El script pide permiso antes de cambiar."
   fi
   exit 1

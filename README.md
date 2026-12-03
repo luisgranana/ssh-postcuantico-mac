@@ -6,9 +6,9 @@ Script para macOS que revisa si tu Mac usa un intercambio de claves post-cuánti
 
 Cuando tu Mac se conecta por SSH (por ejemplo, `git` con GitHub o el acceso a un NAS), primero acuerda con el servidor la clave secreta de la conexión. Tu Mac ofrece una lista de métodos en orden y el servidor elige el primero que también admite.
 
-OpenSSH, el programa ssh que trae macOS, incluye métodos post-cuánticos: combinan uno clásico con otro diseñado para resistir a los futuros ordenadores cuánticos. Protegen también lo que se transmite hoy frente a quien lo grabe para descifrarlo más adelante.
+OpenSSH, el programa ssh que trae macOS, incluye métodos post-cuánticos: combinan uno de los de siempre con otro diseñado para resistir a los futuros ordenadores cuánticos. Protegen también lo que se transmite hoy frente a quien lo grabe para descifrarlo más adelante.
 
-En algunos Mac, un ajuste de Apple (`/etc/ssh/crypto.conf`) pone primero un método clásico (`ecdh-sha2-nistp256`). Como casi todos los servidores lo admiten, la conexión usa ese método aunque el servidor también admita uno post-cuántico.
+En algunos Mac, un ajuste de Apple (`/etc/ssh/crypto.conf`) pone primero un método no post-cuántico (`ecdh-sha2-nistp256`). Como casi todos los servidores lo admiten, la conexión usa ese método aunque el servidor también admita uno post-cuántico.
 
 El ajuste aparece, por ejemplo, en Mac que vienen de fábrica con macOS 26. Algunos Mac antiguos que se han ido actualizando no lo tienen. El script te dice cuál es tu caso.
 
@@ -20,7 +20,7 @@ Una línea al principio de `~/.ssh/config`, que ssh lee antes que el ajuste de A
 KexAlgorithms ^mlkem768x25519-sha256,sntrup761x25519-sha512
 ```
 
-El `^` pone esos métodos primero. Los clásicos siguen disponibles, así que los servidores antiguos siguen funcionando. El script elige la línea según los métodos que admite tu versión de ssh, la prueba antes de escribirla y verifica el resultado.
+El `^` pone esos métodos primero. Los demás siguen disponibles, así que los servidores antiguos siguen funcionando. El script elige la línea según los métodos que admite tu versión de ssh, la prueba antes de escribirla y verifica el resultado.
 
 ## Instalación
 
@@ -60,21 +60,21 @@ ssh: /usr/bin/ssh (OpenSSH_10.5p1, LibreSSL 3.3.6).
 == 2. Ajuste de Apple ==
 Ajuste: apple (/etc/ssh/crypto/apple.conf). En uso.
 KexAlgorithms ^ecdh-sha2-nistp256
-Efecto: pone primero ecdh-sha2-nistp256 (clásico).
+Efecto: pone primero ecdh-sha2-nistp256 (no post-cuántico).
 
 == 3. Primer método ==
-/usr/bin/ssh: ecdh-sha2-nistp256 (clásico).
+/usr/bin/ssh: ecdh-sha2-nistp256 (no post-cuántico).
 
 == 4. Origen ==
 No hay ~/.ssh/config.
-El primer método viene del sistema: ecdh-sha2-nistp256 (clásico).
+El primer método viene del sistema: ecdh-sha2-nistp256 (no post-cuántico).
 
 == 5. Historial ==
 Este script no ha hecho cambios en tu usuario.
 
 == Resultado ==
 Opción: --comprobar (solo lectura)
-Estado: clásico. Se puede mejorar.
+Estado: no post-cuántico. Se puede mejorar.
 Cambios en el Mac: ninguno.
 Siguiente paso: ejecuta "zsh ssh-postcuantico-mac.sh". El script pide permiso antes de cambiar.
 ```
@@ -119,7 +119,7 @@ Apple puede corregir fallos sin cambiar el número de versión. LibreSSL aparece
 **Tengo OpenSSH de Homebrew. ¿Qué pasa?**
 El script revisa todos los ssh del Mac, porque todos leen el mismo `~/.ssh/config`. La línea solo lleva métodos que entienden todos.
 
-**Un servidor sale como "clásico".**
+**Un servidor sale como "no post-cuántico".**
 Si tu Mac ya ofrece primero un método post-cuántico, el límite está en el servidor: no admite esos métodos. OpenSSH los admite desde la versión 9.0 (`sntrup761x25519-sha512`) y 9.9 (`mlkem768x25519-sha256`).
 
 **¿Y las claves SSH?**

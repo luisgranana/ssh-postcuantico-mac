@@ -1,5 +1,9 @@
 # Cambios
 
+## 1.4.1 (2026-12-03)
+
+- Textos: "no post-cuántico" en lugar de "clásico" para los métodos sin protección post-cuántica.
+
 ## 1.4.0 (2026-12-03)
 
 Primera versión pública.
