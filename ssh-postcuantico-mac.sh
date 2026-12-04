@@ -1,5 +1,5 @@
 #!/bin/zsh
-# ssh-postcuantico-mac.sh, versión 2.4.0
+# ssh-postcuantico-mac.sh, versión 2.4.1
 #
 # QUÉ HACE
 #   Revisa cómo protege tu Mac las conexiones SSH: las que usan, por ejemplo, git con
@@ -112,7 +112,7 @@
 #   Código y documentación: https://github.com/luisgranana/ssh-postcuantico-mac
 
 # ==== ENGLISH HELP ====
-# ssh-postcuantico-mac.sh, version 2.4.0
+# ssh-postcuantico-mac.sh, version 2.4.1
 #
 # WHAT IT DOES
 #   Checks how your Mac protects SSH connections: those used, for example, by git with
@@ -240,7 +240,7 @@ emulate zsh
 setopt no_unset pipe_fail
 
 readonly SCRIPT=${0:A}
-readonly VERSION='2.4.0'
+readonly VERSION='2.4.1'
 
 # Marcas que deja en ~/.ssh/config (no cambiar: así se reconocen instalaciones anteriores)
 readonly MARCA='# ssh-postcuantico-mac: línea añadida por ssh-postcuantico-mac.sh (no borrar esta marca a mano)'
@@ -1070,7 +1070,7 @@ corto_clave() {   # corto_clave tipo [bits_rsa]
     rsa-sha2-*|ssh-rsa)
       if [[ ${2:-} == <-> ]]; then
         if (( $2 >= 3072 )); then print -r -- 'RSA-3072+'; else print -r -- "RSA-$2"; fi
-      else print -r -- 'RSA'; fi ;;
+      else print -r -- 'RSA-?'; fi ;;
     '') print -r -- '-' ;;
     *)  print -r -- "$1" ;;
   esac
@@ -1267,7 +1267,7 @@ resumen_servidores() {
   # Siguientes pasos, separados por quién los hace.
   local -a tu=() otros=()
   (( ${#S_MAC_PQ} ))   && tu+=("$(L "Aplica la mejora (zsh ${SCRIPT:t}). Afecta a: $(lista_nombres $S_MAC_PQ)." "Apply the improvement (zsh ${SCRIPT:t}). It affects: $(lista_nombres $S_MAC_PQ).")")
-  (( ${#S_MAC_HOST} )) && tu+=("$(L "Añade un bloque Host para: $(lista_nombres $S_MAC_HOST) (ver --ayuda, \"Ajustes por servidor\")." "Add a Host block for: $(lista_nombres $S_MAC_HOST) (see --help, \"Per-server settings\").")")
+  (( ${#S_MAC_HOST} )) && tu+=("$(L "Si los usas, añade un bloque Host para: $(lista_nombres $S_MAC_HOST) (ver --ayuda, \"Ajustes por servidor\")." "If you use them, add a Host block for: $(lista_nombres $S_MAC_HOST) (see --help, \"Per-server settings\").")")
   (( ${#K_CAMBIAR} ))  && tu+=("$(L "Cambia tu clave para: $(lista_nombres $K_CAMBIAR). La nota dice qué tipo crear. No borres la antigua hasta que la nueva funcione." "Replace your key for: $(lista_nombres $K_CAMBIAR). The note says which type to create. Do not delete the old one until the new one works.")")
   (( ${#S_REVISAR} ))  && tu+=("$(L "Si son tuyos, limita su acceso a tu red local o a una VPN: $(lista_nombres $S_REVISAR)." "If they are yours, limit their access to your local network or a VPN: $(lista_nombres $S_REVISAR).")")
   (( ${#S_SIN_CONEXION} )) && tu+=("$(L "Comprueba la dirección y el puerto de: $(lista_nombres $S_SIN_CONEXION). Si necesitan ProxyJump o ProxyCommand, el script no los puede comprobar." "Check the address and port of: $(lista_nombres $S_SIN_CONEXION). If they need ProxyJump or ProxyCommand, the script cannot check them.")")

@@ -1,5 +1,10 @@
 # Cambios
 
+## 2.4.1 (2026-12-04)
+
+- `--servidores`: si no se puede medir el tamaño de una clave RSA del servidor, sale `RSA-?` en lugar de `RSA`.
+- El paso de añadir un bloque `Host` dice "Si los usas", porque la lista puede incluir servidores que no usas.
+
 ## 2.4.0 (2026-12-04)
 
 - `--servidores` muestra una tabla, una fila por servidor: estado (OK, WARN, FAIL, ERR), método (KEX), clave del servidor (HOST-KEY), mejor tipo de clave tuya que acepta (AUTH-KEY) y una nota con qué hacer. Debajo, una leyenda de dos líneas y el Resultado con los siguientes pasos.
