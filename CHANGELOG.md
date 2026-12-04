@@ -1,6 +1,13 @@
 # Cambios
 
-## 2.0.0 (2026-12-03)
+## 2.0.1 (2026-12-04)
+
+- Paso 3: avisa si una línea `KexAlgorithms` parece general pero ha quedado dentro de un bloque `Host` o `Match`. Pasa, por ejemplo, al añadir bloques `Host` encima de una línea general. ssh solo la usa para ese bloque. El resultado explica qué hacer.
+- Resultado: separa el intercambio de claves de las claves SSH ("Intercambio de claves" y "Claves SSH") y da el siguiente paso para las claves.
+- `--servidores`: las líneas mal escritas, las direcciones y los puertos no válidos cuentan como "no válidos", no como "sin conexión".
+- Si `~/.ssh/config` existe pero está vacío, el script ya no deja una línea en blanco al principio.
+
+## 2.0.0 (2026-12-04)
 
 - Español e inglés en el mismo script. Usa el idioma de macOS; `--lang es` o `--lang en` lo elige. Las opciones en inglés (`--check`, `--servers`, `--undo`, `--updates`, `--help`) también funcionan.
 - La línea va al final de `~/.ssh/config`, dentro de `Match all`. Así los bloques `Host` anteriores siguen mandando para sus servidores. Antes iba al principio y anulaba los `KexAlgorithms` de esos bloques.

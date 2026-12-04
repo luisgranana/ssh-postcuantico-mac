@@ -1,5 +1,5 @@
 #!/bin/zsh
-# ssh-postcuantico-mac.sh, versión 2.0.0
+# ssh-postcuantico-mac.sh, versión 2.0.1
 #
 # QUÉ HACE
 #   Revisa cómo protege tu Mac las conexiones SSH: las que usan, por ejemplo, git con
@@ -108,7 +108,7 @@
 #   Código y documentación: https://github.com/luisgranana/ssh-postcuantico-mac
 
 # ==== ENGLISH HELP ====
-# ssh-postcuantico-mac.sh, version 2.0.0
+# ssh-postcuantico-mac.sh, version 2.0.1
 #
 # WHAT IT DOES
 #   Checks how your Mac protects SSH connections: those used, for example, by git with
@@ -232,7 +232,7 @@ emulate zsh
 setopt no_unset pipe_fail
 
 readonly SCRIPT=${0:A}
-readonly VERSION='2.0.0'
+readonly VERSION='2.0.1'
 
 # Marcas que deja en ~/.ssh/config (no cambiar: así se reconocen instalaciones anteriores)
 readonly MARCA='# ssh-postcuantico-mac: línea añadida por ssh-postcuantico-mac.sh (no borrar esta marca a mano)'
@@ -439,24 +439,31 @@ falla_sin_cambios() {   # fallo después de la copia: se borra la copia (no hubo
 # Para cada línea: número, texto, origen (script/manual), ámbito (global/servidor) y si
 # tiene efecto. ssh usa el primer valor que encuentra: una línea general (fuera de bloques,
 # o en "Host *" o "Match all") anula las que vienen después, generales o por servidor.
-typeset -ga KX_N KX_TXT KX_ORIGEN KX_GLOBAL KX_EFECTO
+# KX_DUDA: número de la línea del bloque (Host o Match) si la línea KexAlgorithms parece
+# general (sin sangría, en un bloque cuyas líneas sí la tienen) pero ssh la aplica solo a
+# ese bloque. Pasa, por ejemplo, al añadir bloques Host encima de una línea general.
+typeset -ga KX_N KX_TXT KX_ORIGEN KX_GLOBAL KX_EFECTO KX_DUDA KX_BLOQUE
 analizar_kex() {
   setopt local_options extended_glob
-  local f=$1 linea i=0 cabecera='' global ant1='' ant2='' primer_global=0 t
-  KX_N=(); KX_TXT=(); KX_ORIGEN=(); KX_GLOBAL=(); KX_EFECTO=()
+  local f=$1 linea i=0 cabecera='' global ant1='' ant2='' primer_global=0 t n_cab=0 cab_txt=''
+  local -i con_sangria=0
+  KX_N=(); KX_TXT=(); KX_ORIGEN=(); KX_GLOBAL=(); KX_EFECTO=(); KX_DUDA=(); KX_BLOQUE=()
   [[ -f $f ]] || return 0
   while IFS= read -r linea || [[ -n $linea ]]; do
     i=$(( i + 1 ))
     t=${linea##[[:space:]]#}
     if [[ ${(L)t} == (host|match)([[:space:]=]*) ]]; then
       cabecera=${(L)${t//[[:space:]]##/ }}
+      n_cab=$i; cab_txt=$t; con_sangria=0
     elif [[ ${(L)t} == kexalgorithms([[:space:]=]*) ]]; then
       if [[ -z $cabecera || $cabecera == ('host *'|'host=*'|'match all'|'match=all') ]]; then global=1; else global=0; fi
-      KX_N+=($i); KX_TXT+=("$t"); KX_GLOBAL+=($global)
+      KX_N+=($i); KX_TXT+=("$t"); KX_GLOBAL+=($global); KX_BLOQUE+=("$cab_txt")
+      if (( ! global && con_sangria )) && [[ $linea == $t ]]; then KX_DUDA+=($n_cab); else KX_DUDA+=(0); fi
       if es_marca "$ant1" || { [[ ${(L)${ant1##[[:space:]]#}} == 'match all' ]] && es_marca "$ant2" }; then KX_ORIGEN+=(script); else KX_ORIGEN+=(manual); fi
       if (( primer_global )); then KX_EFECTO+=($primer_global); else KX_EFECTO+=(0); fi
       (( global && ! primer_global )) && primer_global=$i
     fi
+    [[ -n $t && $t != \#* && $linea != $t ]] && con_sangria=1
     ant2=$ant1; ant1=$linea
   done < "$f"
 }
@@ -513,6 +520,7 @@ paso_orden() {
 typeset -g POLITICA_RESTRICTIVA=0   # 1 = el sistema solo permite una lista cerrada (p. ej. FIPS)
 typeset -g POLITICA_NOMBRE=''
 typeset -g HAY_SIN_EFECTO=0         # 1 = alguna línea por servidor de ~/.ssh/config no tiene efecto
+typeset -g LINEA_DUDA=''            # línea KexAlgorithms que parece general pero está dentro de un bloque
 
 paso_porque() {
   titulo "3. $(L 'Por qué' 'Why')"
@@ -594,7 +602,8 @@ politica_efecto() {
 
 paso_origen() {
   local i n texto amb ef org
-  HAY_SIN_EFECTO=0
+  HAY_SIN_EFECTO=0; LINEA_DUDA=''
+
   local tu="$(L 'Tu ~/.ssh/config' 'Your ~/.ssh/config')"
   if [[ ! -f $CFG ]]; then
     di "$tu: $(L 'no existe.' 'does not exist.')"
@@ -616,6 +625,10 @@ paso_origen() {
         di "  $(L Origen Origin): $org. $(L Ámbito Scope): $amb. $(L 'Tiene prioridad sobre la configuración del sistema.' 'It has priority over the system configuration.')"
       else
         di "  $(L Origen Origin): $org. $(L Ámbito Scope): $amb."
+      fi
+      if (( KX_DUDA[i] )); then
+        di "  $(L "ATENCIÓN: parece general, pero está dentro del bloque de la línea ${KX_DUDA[i]} (${KX_BLOQUE[i]}). ssh solo la usa para ese bloque." "WARNING: it looks general, but it is inside the block of line ${KX_DUDA[i]} (${KX_BLOQUE[i]}). ssh only uses it for that block.")"
+        [[ -z $LINEA_DUDA ]] && LINEA_DUDA=$n
       fi
     done
     grep -qiE -e '^[[:space:]]*include([[:space:]]|=)' -- "$CFG" && \
@@ -962,7 +975,7 @@ deshacer() {
 
 # ---------- servidores ----------
 
-typeset -gi N_PQ=0 N_CLASICO=0 N_FALLO=0 N_CURVA256=0
+typeset -gi N_PQ=0 N_CLASICO=0 N_FALLO=0 N_CURVA256=0 N_INVALIDA=0
 typeset -g CLIENTE_PQ=''
 
 explicar_fallo() {
@@ -989,8 +1002,8 @@ kex_negociado() {   # kex_negociado destino puerto [opciones ssh...] -> salida d
 
 probar_uno() {   # solo muestra el nombre elegido y el método acordado
   local etiqueta=$1 destino=$2 puerto=$3 salida kex motivo alt
-  if [[ -z $destino || $destino == -* ]]; then di "$etiqueta: $(L 'dirección no válida.' 'address not valid.')"; N_FALLO+=1; return; fi
-  if [[ -n $puerto && $puerto != <1-65535> ]]; then di "$etiqueta: $(L 'puerto no válido. Usa un número de 1 a 65535.' 'port not valid. Use a number from 1 to 65535.')"; N_FALLO+=1; return; fi
+  if [[ -z $destino || $destino == -* ]]; then di "$etiqueta: $(L 'dirección no válida.' 'address not valid.')"; N_INVALIDA+=1; return; fi
+  if [[ -n $puerto && $puerto != <1-65535> ]]; then di "$etiqueta: $(L 'puerto no válido. Usa un número de 1 a 65535.' 'port not valid. Use a number from 1 to 65535.')"; N_INVALIDA+=1; return; fi
   if [[ -z $CLIENTE_PQ ]]; then
     if es_pq "${$(lista_kex "${CLIENTES[1]}")%%,*}"; then CLIENTE_PQ=si; else CLIENTE_PQ=no; fi
   fi
@@ -1030,7 +1043,9 @@ probar_uno() {   # solo muestra el nombre elegido y el método acordado
 
 resumen_servidores() {
   print
-  local total="$N_PQ $(L post-cuántico post-quantum), $N_CLASICO $(L 'no post-cuántico' 'not post-quantum'), $N_FALLO $(L 'sin conexión' 'no connection')."
+  local total="$N_PQ $(L post-cuántico post-quantum), $N_CLASICO $(L 'no post-cuántico' 'not post-quantum'), $N_FALLO $(L 'sin conexión' 'no connection')"
+  (( N_INVALIDA )) && total+=", $N_INVALIDA $(L 'no válidos' 'not valid')"
+  total+="."
   di "Total: $total"
   (( N_CURVA256 )) && di "$(L "Con curva de 256 bits: $N_CURVA256." "With a 256-bit curve: $N_CURVA256.")"
   d2 "Nota: con ProxyJump, el resultado es el del primer servidor de la cadena." "Note: with ProxyJump, the result is the one of the first server in the chain."
@@ -1078,7 +1093,7 @@ probar_fichero() {   # una línea por servidor: "nombre dirección [puerto]" o s
       1) etiqueta=${campos[1]}; destino=${campos[1]}; puerto='' ;;
       2) etiqueta=${campos[1]}; destino=${campos[2]}; puerto='' ;;
       3) etiqueta=${campos[1]}; destino=${campos[2]}; puerto=${campos[3]} ;;
-      *) di "$(L "Línea $n: formato no válido. Usa \"nombre dirección [puerto]\"." "Line $n: format not valid. Use \"name address [port]\".")"; N_FALLO+=1; continue ;;
+      *) di "$(L "Línea $n: formato no válido. Usa \"nombre dirección [puerto]\"." "Line $n: format not valid. Use \"name address [port]\".")"; N_INVALIDA+=1; continue ;;
     esac
     probar_uno "$etiqueta" "$destino" "$puerto"
   done < "$f"
@@ -1194,6 +1209,13 @@ paso_claves
 # Aviso: líneas por servidor que no tienen efecto (por ejemplo, con la línea de una
 # versión anterior al principio del fichero).
 nota_sin_efecto() {
+  if [[ -n $LINEA_DUDA ]] && ya_aplicado; then
+    local d=$(L "Revisa la línea $LINEA_DUDA de ~/.ssh/config (paso 3): está dentro de un bloque Host o Match. Si la querías para todas las conexiones, ya no hace falta: la línea de este script lo cubre. Puedes quitarla." "Check line $LINEA_DUDA of ~/.ssh/config (step 3): it is inside a Host or Match block. If you meant it for all connections, it is no longer necessary: the line of this script covers that. You can remove it.")
+    if [[ -n $SIGUIENTE ]]; then SIGUIENTE+=$'\n'"$d"; else SIGUIENTE=$d; fi
+  elif [[ -n $LINEA_DUDA ]]; then
+    local d=$(L "Revisa la línea $LINEA_DUDA de ~/.ssh/config (paso 3): está dentro de un bloque Host o Match. Si debe valer para todas las conexiones, quítala y ejecuta \"zsh ${SCRIPT:t}\": el script añade la línea general al final, dentro de Match all." "Check line $LINEA_DUDA of ~/.ssh/config (step 3): it is inside a Host or Match block. If it must apply to all connections, remove it and run \"zsh ${SCRIPT:t}\": the script adds the general line at the end, inside Match all.")
+    if [[ -n $SIGUIENTE ]]; then SIGUIENTE+=$'\n'"$d"; else SIGUIENTE=$d; fi
+  fi
   (( HAY_SIN_EFECTO )) || return 0
   local t=$(L 'Hay líneas KexAlgorithms por servidor sin efecto: una línea general anterior manda (paso 3).' 'There are per-server KexAlgorithms lines with no effect: an earlier general line wins (step 3).')
   if ya_aplicado; then
@@ -1231,10 +1253,12 @@ if [[ $modo == --comprobar ]]; then
     ESTADO=$(L 'no post-cuántico. Se puede mejorar.' 'not post-quantum. It can be improved.')
     SIGUIENTE=$(L "Siguiente paso: ejecuta \"zsh ${SCRIPT:t}\". El script pide permiso antes de cambiar." "Next step: run \"zsh ${SCRIPT:t}\". The script asks before changing anything.")
   fi
+  nota_sin_efecto
   exit 1
 fi
 
 aplicar; rc=$?
+nota_sin_efecto
 if (( rc == 0 )) && [[ -t 0 ]]; then
   print
   preguntar_si "$(L '¿Comprobar servidores?' 'Check servers?')" && probar_servidores

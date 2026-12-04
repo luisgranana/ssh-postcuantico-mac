@@ -114,6 +114,8 @@ Host nas
 
 Si no admite ninguna de las dos, limita su acceso SSH a tu red local o a una VPN.
 
+El orden importa: ssh usa el primer valor que encuentra para cada opción. Los bloques `Host` van antes y la línea general va al final, dentro de `Match all`, como la pone el script. Una línea `KexAlgorithms` sin bloque que quede debajo de un bloque `Host` pasa a formar parte de ese bloque; el paso 3 lo avisa.
+
 Si aplicaste una versión anterior a la 2.0, la línea del script está al principio de `~/.ssh/config` y los bloques `Host` con `KexAlgorithms` no tienen efecto. El paso 3 lo indica con "Sin efecto". Para moverla al final, ejecuta `--deshacer` y después el modo guiado.
 
 ## Seguridad
