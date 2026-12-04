@@ -1,5 +1,16 @@
 # Cambios
 
+## 2.0.0 (2026-12-03)
+
+- Español e inglés en el mismo script. Usa el idioma de macOS; `--lang es` o `--lang en` lo elige. Las opciones en inglés (`--check`, `--servers`, `--undo`, `--updates`, `--help`) también funcionan.
+- La línea va al final de `~/.ssh/config`, dentro de `Match all`. Así los bloques `Host` anteriores siguen mandando para sus servidores. Antes iba al principio y anulaba los `KexAlgorithms` de esos bloques.
+- La prueba previa usa el fichero completo. Si una línea general anterior manda sobre la nueva, el script lo dice y no cambia nada. Ya no pregunta "¿Continuar?".
+- Paso 3: marca "Sin efecto" las líneas `KexAlgorithms` que no cuentan porque otra anterior manda. Si la causa es la línea de una versión anterior, el resultado explica cómo moverla.
+- Paso 4 nuevo, "Claves SSH": el tipo de cada clave pública de `~/.ssh` y qué hacer con las de 256 bits o débiles. Solo lee el tipo; no crea ni cambia claves. El historial pasa a ser el paso 5.
+- `--servidores`: si un servidor acuerda una curva de 256 bits, comprueba si admite P-384 o P-521. Sin puerto, usa el de `~/.ssh/config` (o el 22). Explica el caso "sin métodos en común".
+- `--deshacer` quita también el `Match all` y la línea en blanco que añade el script.
+- Textos: los métodos no post-cuánticos ya no se describen como "seguros hoy" (aviso de la NSA de diciembre de 2026).
+
 ## 1.5.0 (2026-12-03)
 
 - El resultado va primero: el paso 2 muestra el primer método que ofrece el Mac.

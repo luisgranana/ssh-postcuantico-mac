@@ -1,25 +1,24 @@
 #!/bin/zsh
-# ssh-postcuantico-mac.sh, versión 1.5.0
+# ssh-postcuantico-mac.sh, versión 2.0.0
 #
 # QUÉ HACE
 #   Revisa cómo protege tu Mac las conexiones SSH: las que usan, por ejemplo, git con
 #   GitHub o el acceso a un NAS. Si se puede mejorar, te propone un cambio y te pide
-#   permiso antes de hacerlo.
+#   permiso antes de hacerlo. También revisa tus claves SSH.
 #
 #   El script se fija en el "intercambio de claves". Es el momento en que tu Mac y el
 #   servidor acuerdan la clave secreta de la conexión. Hay dos tipos de método:
-#   - No post-cuántico (también llamado clásico): es seguro hoy.
-#   - Post-cuántico: combina uno de los de siempre con otro diseñado para resistir a los futuros
-#     ordenadores cuánticos. Protege también lo que se transmite hoy frente a quien lo
-#     grabe para descifrarlo en el futuro.
+#   - No post-cuántico (también llamado clásico): no hay ningún ataque publicado, pero
+#     en diciembre de 2026 la NSA recomendó dejar de usarlos cuanto antes.
+#   - Post-cuántico: combina uno de los de siempre con otro diseñado para resistir a los
+#     futuros ordenadores cuánticos. Si uno de los dos fallara, el otro sigue protegiendo.
 #   Tu Mac ofrece una lista de métodos en orden. El servidor elige el primero de la
 #   lista que también admite. Por eso importa cuál va primero.
 #
 #   En algunos Mac, un ajuste de Apple (/etc/ssh/crypto.conf) pone primero un método
-#   no post-cuántico. Ocurre, por ejemplo, en Mac que vienen de fábrica con macOS 26. Algunos Mac
-#   antiguos que se han ido actualizando no tienen ese ajuste. Ejecuta --comprobar para
-#   ver tu caso. La mejora es una sola línea al principio de tu ~/.ssh/config, que ssh
-#   lee antes que el ajuste de Apple.
+#   no post-cuántico. Ocurre, por ejemplo, en Mac que vienen de fábrica con macOS 26.
+#   Algunos Mac antiguos que se han ido actualizando no tienen ese ajuste. Ejecuta
+#   --comprobar para ver tu caso. La mejora es una línea al final de tu ~/.ssh/config.
 #
 # CÓMO SE USA (en Terminal, en la carpeta del script)
 #   zsh ssh-postcuantico-mac.sh
@@ -40,6 +39,8 @@
 #       y puede tardar hasta 90 segundos. No instala nada.
 #   zsh ssh-postcuantico-mac.sh --ayuda
 #       Muestra esta ayuda.
+#   Idioma: el script usa el idioma de macOS. Para elegir otro, añade --lang es o
+#   --lang en al principio (por ejemplo: zsh ssh-postcuantico-mac.sh --lang en --comprobar).
 #
 # QUÉ SIGNIFICA CADA PASO DEL RESULTADO
 #   1. Mac: versión de macOS, programas ssh y métodos post-cuánticos que admite cada
@@ -47,18 +48,41 @@
 #      todos leen tu ~/.ssh/config.
 #      OpenSSH admite sntrup761x25519-sha512 desde la versión 9.0 y mlkem768x25519-sha256
 #      desde la 9.9. El script no juzga si una versión es "la última": Apple puede
-#      corregir fallos sin cambiar el número de versión. Por eso LibreSSL aparece con una versión
-#      antigua incluso en un macOS al día; además, los métodos post-cuánticos de OpenSSH
-#      no dependen de LibreSSL. Para saber si tu Mac está al día, usa --actualizaciones.
+#      corregir fallos sin cambiar el número de versión. Para saber si tu Mac está al
+#      día, usa --actualizaciones.
 #   2. Primer método: el método que tu Mac ofrece primero a los servidores. Es el
 #      resultado que importa.
 #   3. Por qué: las dos cosas que deciden el orden. Primero, el ajuste de Apple (si
 #      existe, qué pide y si ssh lo usa). Después, las líneas de tu ~/.ssh/config, que
-#      ssh lee antes y tienen prioridad. "Manual" significa que la línea no la puso este
-#      script. Al final, cuál sería el primer método sin tu ~/.ssh/config.
-#   4. Historial (solo con --comprobar): cada cambio de este script, con el antes y el
+#      ssh lee antes. "Manual" significa que la línea no la puso este script. "Sin
+#      efecto" significa que otra línea anterior manda. Al final, cuál sería el primer
+#      método sin tu ~/.ssh/config.
+#   4. Claves SSH: el tipo de cada clave pública de ~/.ssh. Ed25519 y ECDSA P-256 usan
+#      curvas de 256 bits, que la NSA pide revisar. El script no crea ni cambia claves.
+#   5. Historial (solo con --comprobar): cada cambio de este script, con el antes y el
 #      después.
 #   Resultado: opción usada, estado, cambios en el Mac y siguiente paso.
+#
+# AJUSTES POR SERVIDOR
+#   Si un servidor no admite métodos post-cuánticos (por ejemplo, un NAS con OpenSSH
+#   antiguo) y acuerda una curva de 256 bits (curve25519-sha256 o ecdh-sha2-nistp256),
+#   puedes pedirle una curva mayor, si la admite. --servidores te dice si la admite.
+#   Añade un bloque así en ~/.ssh/config, por encima de la línea de este script:
+#       Host nas
+#         HostName 192.168.1.11
+#         KexAlgorithms ecdh-sha2-nistp521,ecdh-sha2-nistp384
+#   Desde la versión 2.0, la línea de este script va al final del fichero, así que los
+#   bloques Host que tengas antes funcionan. Con versiones anteriores, la línea iba al
+#   principio y los bloques Host con KexAlgorithms no tenían efecto: ejecuta --deshacer
+#   y después el modo guiado para moverla.
+#
+# CLAVES SSH
+#   Una clave post-cuántica (ssh-keygen -t mldsa44-ed25519) necesita OpenSSH 10.6 en tu
+#   Mac y en el servidor. Las claves creadas con versiones anteriores (de tipo
+#   ssh-mldsa44-ed25519@openssh.com) hay que crearlas otra vez con la 10.6. Mientras el
+#   servidor no la acepte, una clave ECDSA P-384 (ssh-keygen -t ecdsa -b 384) o RSA de
+#   3072 bits o más sirve como solución temporal. Comprueba antes que el servidor la
+#   acepta y no borres la clave antigua hasta que la nueva funcione.
 #
 # LISTA CERRADA DE MÉTODOS (FIPS)
 #   Algunos Mac de empresa usan una lista cerrada de métodos, por ejemplo para cumplir
@@ -70,10 +94,11 @@
 #     --actualizaciones, nunca.
 #   - Solo cambia tu ~/.ssh/config. Antes guarda una copia en ~/.ssh.
 #   - No toca tus claves, la lista de servidores conocidos ni los ficheros del sistema.
+#     De tus claves solo lee la parte pública (*.pub).
 #   - No necesita la contraseña de administrador. No funciona con sudo.
-#   - La salida no muestra tu usuario, direcciones IP ni rutas personales. Puedes
-#     copiarla para pedir ayuda. Excepción: lo que tú escribes en --servidores queda en
-#     la pantalla. Quita esas líneas antes de compartir la salida.
+#   - La salida no muestra tu usuario, direcciones IP ni rutas personales. Sí muestra
+#     el nombre de los ficheros de tus claves públicas. Lo que escribes en --servidores
+#     queda en la pantalla: quita esas líneas antes de compartir la salida.
 #   - Al comprobar servidores, solo se acuerda el método. No se inicia sesión y no se
 #     envía ninguna contraseña ni clave.
 #   - Solo --servidores y --actualizaciones usan la red. El resto funciona sin Internet.
@@ -82,16 +107,124 @@
 #   MIT. Copyright (c) 2026 Luis Grañana (luisgranana).
 #   Código y documentación: https://github.com/luisgranana/ssh-postcuantico-mac
 
+# ==== ENGLISH HELP ====
+# ssh-postcuantico-mac.sh, version 2.0.0
+#
+# WHAT IT DOES
+#   Checks how your Mac protects SSH connections: those used, for example, by git with
+#   GitHub or to reach a NAS. If it can be improved, it proposes a change and asks for
+#   your permission before making it. It also checks your SSH keys.
+#
+#   The script looks at the "key exchange": the moment when your Mac and the server
+#   agree on the secret key of the connection. There are two kinds of method:
+#   - Not post-quantum (also called classical): no attack has been published, but in
+#     December 2026 the NSA recommended moving away from them as soon as possible.
+#   - Post-quantum: combines a traditional method with one designed to resist future
+#     quantum computers. If one of the two failed, the other one still protects you.
+#   Your Mac offers a list of methods in order. The server picks the first one on the
+#   list that it also supports. That is why the first one matters.
+#
+#   On some Macs, an Apple setting (/etc/ssh/crypto.conf) puts a method that is not
+#   post-quantum first. This happens, for example, on Macs that shipped with macOS 26.
+#   Some older Macs that were upgraded over time do not have that setting. Run
+#   --check to see your case. The improvement is one line at the end of ~/.ssh/config.
+#
+# HOW TO USE IT (in Terminal, in the script's folder)
+#   zsh ssh-postcuantico-mac.sh
+#       Guided mode. Checks the Mac. If it can be improved, proposes the change and asks.
+#   zsh ssh-postcuantico-mac.sh --check
+#       Read only. Checks the Mac and shows the history of changes made by this script.
+#   zsh ssh-postcuantico-mac.sh --servers
+#       Checks which method your Mac agrees with each server you type.
+#       Press Return without typing anything to finish. Changes nothing.
+#   zsh ssh-postcuantico-mac.sh --servers list.txt
+#       The same, with a list. One line per server: "name address [port]".
+#       If you write only the address, the address appears in the result.
+#       Lines that start with # are ignored.
+#   zsh ssh-postcuantico-mac.sh --undo
+#       Removes the line that this script added. Asks first.
+#   zsh ssh-postcuantico-mac.sh --updates
+#       Asks Apple whether there are pending macOS updates. Needs the Internet and can
+#       take up to 90 seconds. Installs nothing.
+#   zsh ssh-postcuantico-mac.sh --help
+#       Shows this help.
+#   Language: the script uses the macOS language. To choose another one, add --lang en or
+#   --lang es first (for example: zsh ssh-postcuantico-mac.sh --lang en --check).
+#   The Spanish option names (--comprobar, --servidores, --deshacer, --actualizaciones,
+#   --ayuda) also work.
+#
+# WHAT EACH STEP OF THE RESULT MEANS
+#   1. Mac: macOS version, ssh programs and the post-quantum methods each one supports.
+#      If there are several ssh programs (for example, one from Homebrew), all of them
+#      are checked, because all of them read your ~/.ssh/config.
+#      OpenSSH supports sntrup761x25519-sha512 since version 9.0 and
+#      mlkem768x25519-sha256 since 9.9. The script does not judge whether a version is
+#      "the latest": Apple can fix bugs without changing the version number. To know
+#      whether your Mac is up to date, use --updates.
+#   2. First method: the method your Mac offers first to servers. This is the result
+#      that matters.
+#   3. Why: the two things that decide the order. First, the Apple setting (whether it
+#      exists, what it asks for and whether ssh uses it). Then, the lines of your
+#      ~/.ssh/config, which ssh reads first. "Manual" means that this script did not
+#      add the line. "No effect" means that an earlier line wins. At the end, which
+#      would be the first method without your ~/.ssh/config.
+#   4. SSH keys: the type of each public key in ~/.ssh. Ed25519 and ECDSA P-256 use
+#      256-bit curves, which the NSA asks to review. The script creates and changes no keys.
+#   5. History (only with --check): each change made by this script, before and after.
+#   Result: option used, status, changes on the Mac and next step.
+#
+# PER-SERVER SETTINGS
+#   If a server does not support post-quantum methods (for example, a NAS with an old
+#   OpenSSH) and agrees on a 256-bit curve (curve25519-sha256 or ecdh-sha2-nistp256),
+#   you can ask it for a larger curve, if it supports one. --servers tells you whether
+#   it does. Add a block like this to ~/.ssh/config, above this script's line:
+#       Host nas
+#         HostName 192.168.1.11
+#         KexAlgorithms ecdh-sha2-nistp521,ecdh-sha2-nistp384
+#   Since version 2.0, this script's line goes at the end of the file, so the Host
+#   blocks before it work. In earlier versions, the line went at the beginning and
+#   Host blocks with KexAlgorithms had no effect: run --undo and then guided mode to
+#   move it.
+#
+# SSH KEYS
+#   A post-quantum key (ssh-keygen -t mldsa44-ed25519) needs OpenSSH 10.6 on your Mac
+#   and on the server. Keys made with earlier versions (type
+#   ssh-mldsa44-ed25519@openssh.com) must be created again with 10.6. Until the server
+#   accepts it, an ECDSA P-384 key (ssh-keygen -t ecdsa -b 384) or an RSA key of 3072
+#   bits or more works as a temporary solution. Check first that the server accepts it
+#   and do not delete the old key until the new one works.
+#
+# CLOSED LIST OF METHODS (FIPS)
+#   Some company Macs use a closed list of methods, for example to comply with
+#   FIPS 140. The improvement would override that list for your user. In that case,
+#   the script warns you and asks you to type OVERRIDE. Ask the administrator first.
+#
+# SAFETY
+#   - Without your permission, the script changes nothing. With --check, --servers and
+#     --updates, never.
+#   - It only changes your ~/.ssh/config. It saves a copy in ~/.ssh first.
+#   - It does not touch your keys, the list of known hosts or system files. It only
+#     reads the public part of your keys (*.pub).
+#   - It does not need the administrator password. It does not work with sudo.
+#   - The output does not show your user name, IP addresses or personal paths. It does
+#     show the file names of your public keys. What you type in --servers stays on the
+#     screen: remove those lines before you share the output.
+#   - When checking servers, only the method is agreed. No session starts and no
+#     password or key is sent.
+#   - Only --servers and --updates use the network. The rest works without Internet.
+#
+# LICENSE
+#   MIT. Copyright (c) 2026 Luis Grañana (luisgranana).
+#   Code and documentation: https://github.com/luisgranana/ssh-postcuantico-mac
+
 # --- Notas técnicas (no salen en la ayuda) -------------------------------------------
 # Escribe solo en: ~/.ssh/config, ~/.ssh/config.bak-postcuantico-* (copias) y una carpeta
 # temporal propia en $TMPDIR que se borra al salir.
 # Códigos de salida: 0 correcto (aplicado, ya estaba o no hacía falta); 1 no aplicado o la
 # verificación posterior falló (y se dejó todo como estaba); 2 error de uso o de entorno.
-# Métodos: mlkem768x25519-sha256 (OpenSSH 10+) y sntrup761x25519-sha512 (OpenSSH 9+).
-# Ajuste de Apple: /etc/ssh/ssh_config -> ssh_config.d/100-macos.conf -> /etc/ssh/crypto.conf
-# (enlace a crypto/apple.conf o crypto/fips.conf).
-# Textos de salida: reglas de ASD-STE100 adaptadas al español (frases cortas, una idea por
-# frase, voz activa, imperativo en las instrucciones, un término para cada concepto).
+# La línea se añade al final, dentro de "Match all": así los bloques Host anteriores
+# siguen mandando (ssh usa el primer valor que encuentra para cada opción).
+# Textos de salida: reglas de ASD-STE100 adaptadas al español; en inglés, ASD-STE100.
 # Herramientas: en macOS (BSD) las opciones van antes de los operandos; el patrón de grep y
 # el guion de sed van con -e para que "--" se lea como fin de opciones.
 
@@ -99,17 +232,45 @@ emulate zsh
 setopt no_unset pipe_fail
 
 readonly SCRIPT=${0:A}
-readonly VERSION='1.5.0'
+readonly VERSION='2.0.0'
 
 # Marcas que deja en ~/.ssh/config (no cambiar: así se reconocen instalaciones anteriores)
 readonly MARCA='# ssh-postcuantico-mac: línea añadida por ssh-postcuantico-mac.sh (no borrar esta marca a mano)'
 readonly MARCA_ANTIGUA='# ssh-pq-kex: línea añadida por ssh-pq-kex.sh (no borrar esta marca a mano)'
+readonly MARCA_LINUX='# ssh-postcuantico-linux: línea añadida por ssh-postcuantico-linux.sh (no borrar esta marca a mano)'
 readonly PREFIJO_BAK='config.bak-postcuantico-'
 readonly PREFIJO_BAK_ANTIGUO='config.bak-pqkex-'
 readonly ALG_MLKEM='mlkem768x25519-sha256'
 readonly ALG_SNTRUP='sntrup761x25519-sha512'
 readonly ALG_SNTRUP_OLD='sntrup761x25519-sha512@openssh.com'
 readonly HOST_PRUEBA='comprobacion-postcuantico.invalid'   # nunca se conecta: solo para ssh -G
+readonly KEX_CURVA256='curve25519-sha256|curve25519-sha256@libssh.org|ecdh-sha2-nistp256'
+
+# ---------- idioma ----------
+
+typeset -g IDIOMA=''
+if [[ ${1:-} == --lang ]]; then
+  case ${2:-} in
+    es|en) IDIOMA=$2; shift 2 ;;
+    *) print -u2 "ERROR: --lang es | --lang en"; exit 2 ;;
+  esac
+fi
+# Idioma: 1) --lang; 2) LC_ALL o LC_MESSAGES, si alguien los ha puesto a propósito;
+# 3) el idioma de macOS (Ajustes del Sistema > General > Idioma y región); 4) LANG.
+# LANG va después porque Terminal lo pone según el formato de la región, no según el
+# idioma de macOS (por ejemplo, en_US.UTF-8 en un Mac en español).
+if [[ -z $IDIOMA ]]; then
+  typeset _loc=${LC_ALL:-${LC_MESSAGES:-}}
+  if [[ -z $_loc || $_loc == (C|POSIX)* ]] && [[ -x /usr/bin/defaults ]]; then
+    _loc=$(/usr/bin/defaults read -g AppleLanguages 2>/dev/null | awk -F'"' 'NF>1{print $2; exit} /^ *[a-zA-Z]/{gsub(/[ ,]/,""); print; exit}')
+  fi
+  [[ -z $_loc ]] && _loc=${LANG:-}
+  if [[ $_loc == es* ]]; then IDIOMA=es; else IDIOMA=en; fi
+  unset _loc
+fi
+readonly IDIOMA
+
+L() { if [[ $IDIOMA == en ]]; then print -r -- "$2"; else print -r -- "$1"; fi }   # L "español" "English"
 
 # ---------- salida ----------
 
@@ -117,19 +278,26 @@ typeset -g OPCION_TXT=''      # opción usada
 typeset -g ESTADO=''          # estado final, en una frase
 typeset -g QUE_CAMBIO=''      # cambios en el Mac
 typeset -g SIGUIENTE=''       # siguiente paso (puede tener varias líneas)
+typeset -g NOTA_CLAVES=''     # aviso de claves, si hay
+typeset -g ETQ_ESTADO=$(L Estado Status)   # etiqueta de la línea de estado
 
 di()     { print -r -- "$@" }
+d2()     { di "$(L "$1" "$2")" }
 titulo() { print; print -r -- "== $* =="; }
 
-# Resultado: sale siempre al terminar (también tras un error o una interrupción)
 resultado() {
   [[ -n $OPCION_TXT ]] || return 0
   print
-  di "== Resultado =="
-  di "Opción: $OPCION_TXT"
-  [[ -n $ESTADO ]] && di "Estado: $ESTADO"
-  di "Cambios en el Mac: ${QUE_CAMBIO:-ninguno.}"
+  di "== $(L Resultado Result) =="
+  di "$(L 'Opción' 'Option'): $OPCION_TXT"
+  [[ -n $ESTADO ]] && di "$ETQ_ESTADO: $ESTADO"
+  [[ -n $NOTA_CLAVES ]] && di "$NOTA_CLAVES"
+  di "$(L 'Cambios en el Mac' 'Changes on the Mac'): ${QUE_CAMBIO:-$(L ninguno. none.)}"
   [[ -n $SIGUIENTE ]] && di "$SIGUIENTE"
+  if [[ -n $NOTA_CLAVES ]]; then
+    if [[ -n $SIGUIENTE ]]; then d2 "Después: cambia las claves del paso 4, sin prisa." "Then: replace the keys of step 4, without hurry."
+    else d2 "Siguiente paso: cambia las claves del paso 4, sin prisa." "Next step: replace the keys of step 4, without hurry."; fi
+  fi
   return 0
 }
 
@@ -137,7 +305,8 @@ error() {   # error "causa" ["qué hacer"]
   print -u2
   print -u2 -r -- "ERROR: $1"
   (( $# > 1 )) && print -u2 -r -- "$2"
-  ESTADO='no completado.'
+  ETQ_ESTADO=$(L Estado Status)
+  ESTADO=$(L 'no completado.' 'not completed.')
   exit 2
 }
 
@@ -146,6 +315,7 @@ error() {   # error "causa" ["qué hacer"]
 typeset -a TEMPORALES=()
 typeset -g BAK_EN_CURSO=''   # copia hecha para un cambio que aún no se ha escrito
 typeset -g TMPD=''           # carpeta temporal propia: se borra entera al salir
+typeset -g SU_PID=''         # proceso de softwareupdate (se detiene al salir)
 limpiar() {
   [[ -n ${SU_PID:-} ]] && kill $SU_PID 2>/dev/null
   local f; for f in $TEMPORALES; do [[ -e $f ]] && rm -f -- "$f"; done
@@ -154,35 +324,42 @@ limpiar() {
 }
 trap limpiar EXIT
 trap 'print; [[ -n $BAK_EN_CURSO ]] && rm -f -- "$BAK_EN_CURSO"; BAK_EN_CURSO=""
-      ESTADO="interrumpido."; print -u2 "Interrumpido. No hay cambios."; exit 2' INT TERM HUP
+      ESTADO=$(L "interrumpido." "interrupted."); print -u2 "$(L "Interrumpido. No hay cambios." "Interrupted. No changes.")"; exit 2' INT TERM HUP
 
 es_pq() { [[ $1 == (mlkem|sntrup)* ]] }   # cualquier método post-cuántico (híbrido) de OpenSSH
-tipo()  { if es_pq "$1"; then print -r -- 'post-cuántico'; else print -r -- 'no post-cuántico'; fi }
+tipo()  { if es_pq "$1"; then L 'post-cuántico' 'post-quantum'; else L 'no post-cuántico' 'not post-quantum'; fi }
+es_curva256() { [[ $1 == ($~KEX_CURVA256) ]] }
 
-preguntar_si() {   # 0 si la respuesta empieza por s o S
+preguntar_si() {   # 0 si la respuesta empieza por s/S/y/Y
   local r
-  [[ -t 0 ]] || error "no hay una Terminal para responder." "Ejecuta el script en Terminal. Para solo leer, usa --comprobar."
-  read -r "r?$1 [s/N] "
-  [[ $r == [sS]* ]]
+  [[ -t 0 ]] || error "$(L 'no hay una Terminal para responder.' 'there is no Terminal to answer.')" \
+                      "$(L 'Ejecuta el script en Terminal. Para solo leer, usa --comprobar.' 'Run the script in Terminal. To only read, use --check.')"
+  read -r "r?$1 $(L '[s/N]' '[y/N]') " || return 1
+  [[ $r == [sSyY]* ]]
 }
 
-uso() { sed -n -e '2,/^$/p' -- "$SCRIPT" | sed 's/^# \{0,1\}//'; }
+uso() {
+  if [[ $IDIOMA == en ]]; then
+    sed -n -e '/^# ==== ENGLISH HELP ====$/,/^$/p' -- "$SCRIPT" | sed -e '1d' -e 's/^# \{0,1\}//'
+  else
+    sed -n -e '2,/^$/p' -- "$SCRIPT" | sed 's/^# \{0,1\}//'
+  fi
+}
 
 # ---------- carpeta personal y entorno ----------
 
-[[ $EUID -eq 0 ]] && error "no uses sudo." "Ejecuta el script con tu usuario."
+[[ $EUID -eq 0 ]] && error "$(L 'no uses sudo.' 'do not use sudo.')" "$(L 'Ejecuta el script con tu usuario.' 'Run the script as your own user.')"
 
 # ssh lee ~/.ssh/config de la carpeta personal registrada en el sistema, no de $HOME.
 readonly CASA=$(print -r -- ${~:-~$USERNAME} 2>/dev/null)
-[[ $CASA == /* && -d $CASA ]] || error "no se encuentra tu carpeta personal."
-[[ ${CASA:A} == ${HOME:A} ]] || error "HOME no coincide con tu carpeta personal." \
-  "Abre una ventana nueva de Terminal. No cambies HOME."
+[[ $CASA == /* && -d $CASA ]] || error "$(L 'no se encuentra tu carpeta personal.' 'your home folder was not found.')"
+[[ ${CASA:A} == ${HOME:A} ]] || error "$(L 'HOME no coincide con tu carpeta personal.' 'HOME does not match your home folder.')" \
+  "$(L 'Abre una ventana nueva de Terminal. No cambies HOME.' 'Open a new Terminal window. Do not change HOME.')"
 readonly DIR_SSH="$CASA/.ssh"
 readonly CFG="$DIR_SSH/config"
 
 # Todos los ssh del Mac: los del PATH (el primero es el que se usa al escribir "ssh"), el
-# de Apple y los de Homebrew y MacPorts aunque no estén en el PATH. Todos leen el mismo
-# ~/.ssh/config, así que la línea solo lleva métodos que entienden todos.
+# de Apple y los de Homebrew y MacPorts aunque no estén en el PATH.
 typeset -aU CLIENTES=()
 typeset -g SSH_POR_DEFECTO=''
 { typeset p
@@ -192,8 +369,8 @@ typeset -g SSH_POR_DEFECTO=''
     CLIENTES+=("${p:A}")
   done
 }
-(( ${#CLIENTES} )) || error "no hay ningún ssh en este Mac."
-TMPD=$(mktemp -d "${TMPDIR:-/tmp}/postcuantico.XXXXXX") || error "no se puede crear una carpeta temporal."
+(( ${#CLIENTES} )) || error "$(L 'no hay ningún ssh en este Mac.' 'there is no ssh on this Mac.')"
+TMPD=$(mktemp -d "${TMPDIR:-/tmp}/postcuantico.XXXXXX") || error "$(L 'no se puede crear una carpeta temporal.' 'a temporary folder cannot be created.')"
 
 # ---------- consultas a ssh (solo lectura) ----------
 
@@ -215,21 +392,22 @@ efectivo_con() {   # orden con ese fichero como ~/.ssh/config (más la config de
 
 comprobar_fichero_config() {
   if [[ -e $DIR_SSH || -L $DIR_SSH ]]; then
-    [[ -L $DIR_SSH ]] && error "~/.ssh es un enlace a otra carpeta. El script no lo cambia." \
-      "Para aplicar la mejora, añade la línea a mano en la carpeta original."
-    [[ -d $DIR_SSH ]] || error "~/.ssh no es una carpeta."
-    [[ -O $DIR_SSH ]] || error "~/.ssh no pertenece a tu usuario."
+    [[ -L $DIR_SSH ]] && error "$(L '~/.ssh es un enlace a otra carpeta. El script no lo cambia.' '~/.ssh is a link to another folder. The script does not change it.')" \
+      "$(L 'Para aplicar la mejora, añade la línea a mano en la carpeta original.' 'To apply the improvement, add the line by hand in the original folder.')"
+    [[ -d $DIR_SSH ]] || error "$(L '~/.ssh no es una carpeta.' '~/.ssh is not a folder.')"
+    [[ -O $DIR_SSH ]] || error "$(L '~/.ssh no pertenece a tu usuario.' '~/.ssh does not belong to your user.')"
   fi
   if [[ -e $CFG || -L $CFG ]]; then
-    [[ -L $CFG ]] && error "~/.ssh/config es un enlace a otro fichero. El script no lo cambia." \
-      "Para aplicar la mejora, añade la línea a mano en el fichero original."
-    [[ -f $CFG ]] || error "~/.ssh/config no es un fichero normal."
-    [[ -O $CFG ]] || error "~/.ssh/config no pertenece a tu usuario."
-    [[ -r $CFG && -w $CFG ]] || error "no hay permiso para leer o escribir ~/.ssh/config."
+    [[ -L $CFG ]] && error "$(L '~/.ssh/config es un enlace a otro fichero. El script no lo cambia.' '~/.ssh/config is a link to another file. The script does not change it.')" \
+      "$(L 'Para aplicar la mejora, añade la línea a mano en el fichero original.' 'To apply the improvement, add the line by hand in the original file.')"
+    [[ -f $CFG ]] || error "$(L '~/.ssh/config no es un fichero normal.' '~/.ssh/config is not a regular file.')"
+    [[ -O $CFG ]] || error "$(L '~/.ssh/config no pertenece a tu usuario.' '~/.ssh/config does not belong to your user.')"
+    [[ -r $CFG && -w $CFG ]] || error "$(L 'no hay permiso para leer o escribir ~/.ssh/config.' 'there is no permission to read or write ~/.ssh/config.')"
   fi
 }
 
-tiene_marca() { [[ -f $1 ]] && grep -Fqx -e "$MARCA" -e "$MARCA_ANTIGUA" -- "$1" }
+es_marca() { [[ $1 == ($MARCA|$MARCA_ANTIGUA|$MARCA_LINUX) ]] }
+tiene_marca() { [[ -f $1 ]] && grep -Fqx -e "$MARCA" -e "$MARCA_ANTIGUA" -e "$MARCA_LINUX" -- "$1" }
 ya_aplicado() { tiene_marca "$CFG" }
 
 escribir_atomico() {   # contenido de $2 en $1, de una vez (temporal + mv), permisos 600
@@ -239,9 +417,7 @@ escribir_atomico() {   # contenido de $2 en $1, de una vez (temporal + mv), perm
   chmod 600 "$tmp" && cat -- "$contenido_fichero" > "$tmp" && mv -f -- "$tmp" "$destino"
 }
 
-# Copia del estado anterior a cada cambio: sirve para volver atrás y como historial.
-# Si no había ~/.ssh/config, deja una copia vacía con "noexistia" en el nombre.
-copia_seguridad() {
+copia_seguridad() {   # copia del estado anterior (vacía y marcada "noexistia" si no había config)
   local bak sufijo=''
   [[ -f $CFG ]] || sufijo='-noexistia'
   bak=$(mktemp "$DIR_SSH/$PREFIJO_BAK$(date +%Y%m%d-%H%M%S)${sufijo}-XXXX") || return 1
@@ -253,11 +429,36 @@ copia_seguridad() {
   print -r -- "$bak"
 }
 
-# Fallo después de la copia: se borra la copia (no hubo cambio). Usa $bak de quien llama.
-falla_sin_cambios() {
+falla_sin_cambios() {   # fallo después de la copia: se borra la copia (no hubo cambio)
   [[ -n ${bak:-} ]] && rm -f -- "$bak"
   BAK_EN_CURSO=''
-  error "$1" "~/.ssh/config no tiene cambios."
+  error "$1" "$(L '~/.ssh/config no tiene cambios.' '~/.ssh/config has no changes.')"
+}
+
+# Análisis de las líneas KexAlgorithms de un fichero de config.
+# Para cada línea: número, texto, origen (script/manual), ámbito (global/servidor) y si
+# tiene efecto. ssh usa el primer valor que encuentra: una línea general (fuera de bloques,
+# o en "Host *" o "Match all") anula las que vienen después, generales o por servidor.
+typeset -ga KX_N KX_TXT KX_ORIGEN KX_GLOBAL KX_EFECTO
+analizar_kex() {
+  setopt local_options extended_glob
+  local f=$1 linea i=0 cabecera='' global ant1='' ant2='' primer_global=0 t
+  KX_N=(); KX_TXT=(); KX_ORIGEN=(); KX_GLOBAL=(); KX_EFECTO=()
+  [[ -f $f ]] || return 0
+  while IFS= read -r linea || [[ -n $linea ]]; do
+    i=$(( i + 1 ))
+    t=${linea##[[:space:]]#}
+    if [[ ${(L)t} == (host|match)([[:space:]=]*) ]]; then
+      cabecera=${(L)${t//[[:space:]]##/ }}
+    elif [[ ${(L)t} == kexalgorithms([[:space:]=]*) ]]; then
+      if [[ -z $cabecera || $cabecera == ('host *'|'host=*'|'match all'|'match=all') ]]; then global=1; else global=0; fi
+      KX_N+=($i); KX_TXT+=("$t"); KX_GLOBAL+=($global)
+      if es_marca "$ant1" || { [[ ${(L)${ant1##[[:space:]]#}} == 'match all' ]] && es_marca "$ant2" }; then KX_ORIGEN+=(script); else KX_ORIGEN+=(manual); fi
+      if (( primer_global )); then KX_EFECTO+=($primer_global); else KX_EFECTO+=(0); fi
+      (( global && ! primer_global )) && primer_global=$i
+    fi
+    ant2=$ant1; ant1=$linea
+  done < "$f"
 }
 
 # ---------- 1. Mac ----------
@@ -269,27 +470,52 @@ paso_mac() {
   local -a pq
   for bin in $CLIENTES; do
     nota=''
-    (( ${#CLIENTES} > 1 )) && [[ $bin == $SSH_POR_DEFECTO ]] && nota=' Es el que se usa con el comando ssh.'
+    (( ${#CLIENTES} > 1 )) && [[ $bin == $SSH_POR_DEFECTO ]] && nota=" $(L 'Es el que se usa con el comando ssh.' 'It is the one used by the ssh command.')"
     di "ssh: $bin ($("$bin" -V 2>&1)).$nota"
     pq=( ${(f)"$("$bin" -Q kex 2>/dev/null | grep -E -e '^(mlkem|sntrup)')"} )
     if (( ${#pq} )); then
-      di "  Métodos post-cuánticos: ${(j:, :)pq}. Correcto."
+      di "  $(L 'Métodos post-cuánticos' 'Post-quantum methods'): ${(j:, :)pq}. $(L Correcto. Correct.)"
     elif [[ $bin == /usr/bin/ssh ]]; then
-      di "  Métodos post-cuánticos: ninguno. Actualiza macOS."
+      di "  $(L 'Métodos post-cuánticos: ninguno. Actualiza macOS.' 'Post-quantum methods: none. Update macOS.')"
     else
-      di "  Métodos post-cuánticos: ninguno. Actualiza este ssh (Homebrew: brew upgrade openssh)."
+      di "  $(L 'Métodos post-cuánticos: ninguno. Actualiza este ssh (Homebrew: brew upgrade openssh).' 'Post-quantum methods: none. Update this ssh (Homebrew: brew upgrade openssh).')"
     fi
   done
 }
 
-# ---------- 2. Ajuste de Apple ----------
+# ---------- 2. Primer método ----------
+
+typeset -g ESTADO_OK=0
+
+paso_orden() {
+  titulo "2. $(L 'Primer método' 'First method')"
+  local bin lista primero motivo
+  ESTADO_OK=1
+  for bin in $CLIENTES; do
+    lista=$(lista_kex "$bin") || lista=''
+    if [[ -z $lista ]]; then
+      motivo=$("$bin" -G "$HOST_PRUEBA" 2>&1 >/dev/null | head -2)
+      motivo=${motivo//$CASA/\~}            # nunca mostrar la ruta de la carpeta personal
+      error "$bin $(L 'no puede leer su configuración. Mensaje de ssh:' 'cannot read its configuration. ssh says:')" "  ${motivo:-$(L '(sin mensaje)' '(no message)')}"
+    fi
+    primero=${lista%%,*}
+    if es_pq "$primero"; then
+      di "$bin: $primero ($(tipo "$primero")). $(L Correcto. Correct.)"
+    else
+      di "$bin: $primero ($(tipo "$primero"))."
+      ESTADO_OK=0
+    fi
+  done
+}
+
+# ---------- 3. Por qué ----------
 
 typeset -g POLITICA_RESTRICTIVA=0   # 1 = el sistema solo permite una lista cerrada (p. ej. FIPS)
 typeset -g POLITICA_NOMBRE=''
+typeset -g HAY_SIN_EFECTO=0         # 1 = alguna línea por servidor de ~/.ssh/config no tiene efecto
 
-# 3. Por qué: primero el ajuste del sistema, después tu ~/.ssh/config
 paso_porque() {
-  titulo "3. Por qué"
+  titulo "3. $(L 'Por qué' 'Why')"
   POLITICA_RESTRICTIVA=0; POLITICA_NOMBRE=''
   politica_ficheros
   politica_efecto
@@ -299,9 +525,10 @@ paso_porque() {
 politica_ficheros() {
   setopt local_options extended_glob   # para (#i) y [[:space:]]#
   local cc=/etc/ssh/crypto.conf destino='' ruta='' incluye_d=0 incluye_cc='' f l valor
+  local ajuste="$(L 'Ajuste de Apple' 'Apple setting')"
 
   if [[ ! -e $cc && ! -L $cc ]]; then
-    di "Ajuste de Apple: no hay. ssh usa su orden de fábrica."
+    di "$ajuste: $(L 'no hay. ssh usa su orden de fábrica.' 'none. ssh uses its default order.')"
     return 0
   fi
   if [[ -L $cc ]]; then
@@ -309,15 +536,15 @@ politica_ficheros() {
     if [[ $destino == /* ]]; then ruta=$destino; else ruta="/etc/ssh/$destino"; fi
     POLITICA_NOMBRE=${${destino:t}%.conf}
     if [[ ! -e $cc ]]; then
-      di "Ajuste de Apple: enlace a $ruta. El fichero no existe. Sin efecto."
+      di "$ajuste: $(L "enlace a $ruta. El fichero no existe. Sin efecto." "link to $ruta. The file does not exist. No effect.")"
       return 0
     fi
   else
-    POLITICA_NOMBRE='personalizado'
+    POLITICA_NOMBRE=$(L personalizado custom)
     ruta=$cc
   fi
   if [[ ! -r $cc ]]; then
-    di "Ajuste de Apple: $POLITICA_NOMBRE ($ruta). Sin permiso de lectura."
+    di "$ajuste: $POLITICA_NOMBRE ($ruta). $(L 'Sin permiso de lectura.' 'No read permission.')"
     return 0
   fi
 
@@ -326,32 +553,31 @@ politica_ficheros() {
     grep -qiE -e '^[[:space:]]*include[[:space:]=]+[^#]*crypto\.conf' -- "$f" 2>/dev/null && { incluye_cc=${f:t}; break }
   done
   if (( incluye_d )) && [[ -n $incluye_cc ]]; then
-    di "Ajuste de Apple: $POLITICA_NOMBRE ($ruta). En uso."
+    di "$ajuste: $POLITICA_NOMBRE ($ruta). $(L 'En uso.' 'In use.')"
   else
-    di "Ajuste de Apple: $POLITICA_NOMBRE ($ruta). No está en uso: ssh no lo carga."
+    di "$ajuste: $POLITICA_NOMBRE ($ruta). $(L 'No está en uso: ssh no lo carga.' 'Not in use: ssh does not load it.')"
   fi
 
   l=$(grep -iE -e '^[[:space:]]*kexalgorithms([[:space:]]|=)' -- "$cc" | head -1)
   if [[ -z $l ]]; then
-    di "  No cambia el intercambio de claves."
+    d2 "  No cambia el intercambio de claves." "  It does not change the key exchange."
     return 0
   fi
   valor=${${l#*(#i)kexalgorithms}//[[:space:]=]/}
   l=${l##[[:space:]]#}
   # Sin ^, + ni -, la línea sustituye la lista entera: es una lista cerrada (como fips.conf).
-  # Aquí se dice lo que el ajuste pide; el resultado real está en el paso 2.
   if [[ $valor != [\^+-]* || $POLITICA_NOMBRE == (#i)*fips* ]]; then
     POLITICA_RESTRICTIVA=1
-    di "  $l. Lista cerrada: solo permite estos métodos."
+    di "  $l. $(L 'Lista cerrada: solo permite estos métodos.' 'Closed list: it only allows these methods.')"
   elif [[ $valor == \^* ]]; then
-    di "  $l. Pide poner primero ${${valor#\^}%%,*} ($(tipo "${${valor#\^}%%,*}"))."
+    local p1=${${valor#\^}%%,*}
+    di "  $l. $(L "Pide poner primero $p1 ($(tipo $p1))." "It asks to put $p1 first ($(tipo $p1)).")"
   else
-    di "  $l. Añade o quita métodos. No cambia el primero."
+    di "  $l. $(L 'Añade o quita métodos. No cambia el primero.' 'It adds or removes methods. It does not change the first one.')"
   fi
 }
 
-# Comprobación por el efecto real, venga de donde venga: con solo la config del sistema,
-# ¿el ssh de Apple deja fuera todos los post-cuánticos aunque los entienda?
+# Comprobación por el efecto real, venga de donde venga.
 politica_efecto() {
   local apple=/usr/bin/ssh sin
   (( POLITICA_RESTRICTIVA )) && return 0
@@ -360,68 +586,40 @@ politica_efecto() {
   sin=$(efectivo_con /dev/null "$apple") || sin=''
   if [[ -n $sin && ",$sin," != *,(mlkem|sntrup)* ]]; then
     POLITICA_RESTRICTIVA=1
-    POLITICA_NOMBRE='configuración del sistema'
-    di "La configuración del sistema es una lista cerrada: no permite métodos post-cuánticos."
+    POLITICA_NOMBRE=$(L 'configuración del sistema' 'system configuration')
+    d2 "La configuración del sistema es una lista cerrada: no permite métodos post-cuánticos." \
+       "The system configuration is a closed list: it allows no post-quantum methods."
   fi
 }
-
-# ---------- 3. Primer método ----------
-
-typeset -g ESTADO_OK=0
-
-paso_orden() {
-  titulo "2. Primer método"
-  local bin lista primero motivo
-  ESTADO_OK=1
-  for bin in $CLIENTES; do
-    lista=$(lista_kex "$bin") || lista=''
-    if [[ -z $lista ]]; then
-      motivo=$("$bin" -G "$HOST_PRUEBA" 2>&1 >/dev/null | head -2)
-      motivo=${motivo//$CASA/\~}            # nunca mostrar la ruta de la carpeta personal
-      error "$bin no puede leer su configuración. Mensaje de ssh:" "  ${motivo:-(sin mensaje)}"
-    fi
-    primero=${lista%%,*}
-    if es_pq "$primero"; then
-      di "$bin: $primero (post-cuántico). Correcto."
-    else
-      di "$bin: $primero (no post-cuántico)."
-      ESTADO_OK=0
-    fi
-  done
-}
-
-# ---------- 4. Origen ----------
 
 paso_origen() {
-  setopt local_options extended_glob   # para [[:space:]]#
-  local -a lineas=()
-  local primer_bloque='' l n texto anterior origen ambito
-  if [[ -f $CFG ]]; then
-    primer_bloque=$(grep -niE -e '^[[:space:]]*(host|match)([[:space:]]|=)' -- "$CFG" | head -1 | cut -d: -f1)
-    lineas=( ${(f)"$(grep -niE -e '^[[:space:]]*kexalgorithms([[:space:]]|=)' -- "$CFG")"} )
-  fi
+  local i n texto amb ef org
+  HAY_SIN_EFECTO=0
+  local tu="$(L 'Tu ~/.ssh/config' 'Your ~/.ssh/config')"
   if [[ ! -f $CFG ]]; then
-    di "Tu ~/.ssh/config: no existe."
-  elif (( ${#lineas} == 0 )); then
-    di "Tu ~/.ssh/config: sin líneas KexAlgorithms."
+    di "$tu: $(L 'no existe.' 'does not exist.')"
   else
-    for l in $lineas; do
-      n=${l%%:*}; texto=${${l#*:}##[[:space:]]#}
-      anterior=''
-      (( n > 1 )) && anterior=$(sed -n -e "$(( n - 1 ))p" -- "$CFG")
-      if [[ $anterior == ($MARCA|$MARCA_ANTIGUA) ]]; then origen='este script'; else origen='manual'; fi
-      if [[ -z $primer_bloque ]] || (( n < primer_bloque )); then ambito='todas las conexiones'
-      else ambito='solo algunos servidores (bloque Host o Match)'; fi
-      di "Tu ~/.ssh/config, línea $n: $texto"
-      if [[ $ambito == 'todas las conexiones' ]]; then
-        di "  Origen: $origen. Ámbito: $ambito. Tiene prioridad sobre la configuración del sistema."
+    analizar_kex "$CFG"
+    if (( ${#KX_N} == 0 )); then
+      di "$tu: $(L 'sin líneas KexAlgorithms.' 'no KexAlgorithms lines.')"
+    fi
+    for (( i = 1; i <= ${#KX_N}; i++ )); do
+      n=${KX_N[i]}; texto=${KX_TXT[i]}; ef=${KX_EFECTO[i]}
+      di "$tu, $(L línea line) $n: $texto"
+      if (( KX_GLOBAL[i] )); then amb=$(L 'todas las conexiones' 'all connections')
+      else amb=$(L 'solo algunos servidores (bloque Host o Match)' 'only some servers (Host or Match block)'); fi
+      if [[ ${KX_ORIGEN[i]} == script ]]; then org=$(L 'este script' 'this script'); else org=$(L manual manual); fi
+      if (( ef )); then
+        di "  $(L Origen Origin): $org. $(L Ámbito Scope): $amb. $(L "Sin efecto: la línea $ef ya decide el orden." "No effect: line $ef already decides the order.")"
+        (( KX_GLOBAL[i] )) || HAY_SIN_EFECTO=1
+      elif (( KX_GLOBAL[i] )); then
+        di "  $(L Origen Origin): $org. $(L Ámbito Scope): $amb. $(L 'Tiene prioridad sobre la configuración del sistema.' 'It has priority over the system configuration.')"
       else
-        di "  Origen: $origen. Ámbito: $ambito."
+        di "  $(L Origen Origin): $org. $(L Ámbito Scope): $amb."
       fi
     done
-  fi
-  if [[ -f $CFG ]] && grep -qiE -e '^[[:space:]]*include([[:space:]]|=)' -- "$CFG"; then
-    di "Tu ~/.ssh/config carga otros ficheros (Include). Pueden cambiar el orden."
+    grep -qiE -e '^[[:space:]]*include([[:space:]]|=)' -- "$CFG" && \
+      d2 "$tu carga otros ficheros (Include). Pueden cambiar el orden." "$tu loads other files (Include). They can change the order."
   fi
 
   # Con el ssh de Apple se compara con y sin tu config. Antes se comprueba que el cálculo
@@ -433,13 +631,73 @@ paso_origen() {
   else rec=$(efectivo_con /dev/null "$apple") || rec=''; fi
   sin=$(efectivo_con /dev/null "$apple") || sin=''
   if [[ -z $real || $real != $rec || -z $sin ]]; then
-    di "No se puede verificar el origen del orden."
+    d2 "No se puede verificar el origen del orden." "The origin of the order cannot be verified."
     return 0
   fi
   if [[ ${real%%,*} == ${sin%%,*} ]]; then
-    di "El primer método viene del sistema: ${sin%%,*} ($(tipo "${sin%%,*}"))."
+    di "$(L 'El primer método viene del sistema' 'The first method comes from the system'): ${sin%%,*} ($(tipo "${sin%%,*}"))."
   else
-    di "Sin ~/.ssh/config, el primer método sería ${sin%%,*} ($(tipo "${sin%%,*}"))."
+    di "$(L 'Sin ~/.ssh/config, el primer método sería' 'Without ~/.ssh/config, the first method would be') ${sin%%,*} ($(tipo "${sin%%,*}"))."
+  fi
+}
+
+# ---------- 4. Claves SSH ----------
+
+paso_claves() {
+  setopt local_options extended_glob
+  titulo "4. $(L 'Claves SSH' 'SSH keys')"
+  local f t base bits desc nivel
+  local -i n=0 revisar=0 experimental=0 pq_final=0
+  "${CLIENTES[1]}" -Q key 2>/dev/null | grep -qx -e 'ssh-mldsa44-ed25519' && pq_final=1
+  for f in "$DIR_SSH"/*.pub(N.); do
+    t=''; read -r t _ < "$f" 2>/dev/null || [[ -n $t ]] || continue   # solo el tipo; el comentario (correo) no se muestra
+    [[ -n $t ]] || continue
+    n=$(( n + 1 ))
+    base=${t%-cert-v01@openssh.com}
+    case $base in
+      ssh-ed25519|sk-ssh-ed25519@openssh.com)
+        desc='Ed25519'; nivel=revisar ;;
+      ecdsa-sha2-nistp256|sk-ecdsa-sha2-nistp256@openssh.com)
+        desc='ECDSA P-256'; nivel=revisar ;;
+      ecdsa-sha2-nistp384) desc='ECDSA P-384'; nivel=temporal ;;
+      ecdsa-sha2-nistp521) desc='ECDSA P-521'; nivel=temporal ;;
+      ssh-rsa)
+        bits=$(ssh-keygen -l -f "$f" 2>/dev/null | awk '{print $1}')
+        desc="RSA ${bits:-?} bits"
+        if [[ $bits == <-> ]] && (( bits >= 3072 )); then nivel=temporal; else nivel=debil; fi ;;
+      ssh-dss) desc='DSA'; nivel=debil ;;
+      ssh-mldsa44-ed25519|ssh-mldsa87-p384) desc='ML-DSA (post-cuántica)'; [[ $IDIOMA == en ]] && desc='ML-DSA (post-quantum)'; nivel=pq ;;
+      *mldsa*@openssh.com) desc='ML-DSA experimental'; nivel=experimental ;;
+      *) desc=$base; nivel=otro ;;
+    esac
+    [[ $t != $base ]] && desc+=" ($(L certificado certificate))"
+    case $nivel in
+      revisar)      di "${f:t}: $desc. $(L 'Curva de 256 bits: la NSA pide revisarla.' '256-bit curve: the NSA asks to review it.')"; revisar+=1 ;;
+      debil)        di "${f:t}: $desc. $(L 'Clave débil: RSA de menos de 3072 bits o DSA.' 'Weak key: RSA below 3072 bits or DSA.')"; revisar+=1 ;;
+      temporal)     di "${f:t}: $desc. $(L 'Válida como solución temporal.' 'Valid as a temporary solution.')" ;;
+      pq)           di "${f:t}: $desc. $(L Correcto. Correct.)" ;;
+      experimental) di "${f:t}: $desc. $(L 'Creada con una versión de prueba: créala otra vez con OpenSSH 10.6.' 'Made with a test version: create it again with OpenSSH 10.6.')"; experimental+=1 ;;
+      *)            di "${f:t}: $desc." ;;
+    esac
+  done
+  if (( n == 0 )); then
+    d2 "No hay claves públicas en ~/.ssh." "There are no public keys in ~/.ssh."
+    return 0
+  fi
+  if (( revisar )); then
+    d2 "Cámbialas sin prisa. Opciones:" "Replace them without hurry. Options:"
+    if (( pq_final )); then
+      d2 "  - Post-cuántica: ssh-keygen -t mldsa44-ed25519. Tu ssh ya la admite; el servidor también tiene que admitirla." \
+         "  - Post-quantum: ssh-keygen -t mldsa44-ed25519. Your ssh supports it; the server must support it too."
+    else
+      d2 "  - Post-cuántica: ssh-keygen -t mldsa44-ed25519. Necesita OpenSSH 10.6; tu ssh aún no la admite." \
+         "  - Post-quantum: ssh-keygen -t mldsa44-ed25519. It needs OpenSSH 10.6; your ssh does not support it yet."
+    fi
+    d2 "  - Temporal: ssh-keygen -t ecdsa -b 384, o ssh-keygen -t rsa -b 4096. Comprueba antes que el servidor la acepta." \
+       "  - Temporary: ssh-keygen -t ecdsa -b 384, or ssh-keygen -t rsa -b 4096. Check first that the server accepts it."
+    d2 "  No borres la clave antigua hasta que la nueva funcione. El script no crea ni cambia claves." \
+       "  Do not delete the old key until the new one works. The script creates and changes no keys."
+    NOTA_CLAVES=$(L "Claves SSH: $revisar para revisar (paso 4)." "SSH keys: $revisar to review (step 4).")
   fi
 }
 
@@ -447,11 +705,11 @@ paso_origen() {
 
 lineas_kex() {   # líneas KexAlgorithms de un fichero, con número (solo nombres de métodos)
   [[ -s $1 ]] || return 0
-  grep -niE -e '^[[:space:]]*kexalgorithms([[:space:]]|=)' -- "$1" | sed 's/^\([0-9]*\):[[:space:]]*/     línea \1: /'
+  grep -niE -e '^[[:space:]]*kexalgorithms([[:space:]]|=)' -- "$1" | sed "s/^\([0-9]*\):[[:space:]]*/     $(L línea line) \1: /"
 }
 
 paso_historial() {
-  titulo "4. Historial"
+  titulo "5. $(L Historial History)"
   local c
   local -a copias con_fecha=()
   for c in "$DIR_SSH/$PREFIJO_BAK"*(N.) "$DIR_SSH/$PREFIJO_BAK_ANTIGUO"*(N.); do
@@ -459,11 +717,10 @@ paso_historial() {
   done
   copias=( ${${(o)con_fecha}#*|} )   # en orden de fecha
   if (( ${#copias} == 0 )); then
-    di "Este script no ha hecho cambios en tu usuario."
+    d2 "Este script no ha hecho cambios en tu usuario." "This script has made no changes for your user."
     return 0
   fi
 
-  # ¿Se puede reconstruir el orden anterior con seguridad? Se comprueba con la config actual.
   local fiable=0 actual_real actual_rec
   actual_real=$(lista_kex "${CLIENTES[1]}") || actual_real=''
   if [[ -f $CFG ]]; then actual_rec=$(efectivo_con "$CFG") || actual_rec=''
@@ -477,32 +734,33 @@ paso_historial() {
     nombre=${antes:t}
     fecha=''
     [[ $nombre =~ '([0-9]{8}-[0-9]{6})' ]] && fecha=${match[1]}
-    fecha="${fecha[7,8]}/${fecha[5,6]}/${fecha[1,4]} ${fecha[10,11]}:${fecha[12,13]}"
+    if [[ $IDIOMA == en ]]; then fecha="${fecha[1,4]}-${fecha[5,6]}-${fecha[7,8]} ${fecha[10,11]}:${fecha[12,13]}"
+    else fecha="${fecha[7,8]}/${fecha[5,6]}/${fecha[1,4]} ${fecha[10,11]}:${fecha[12,13]}"; fi
 
-    if ! tiene_marca "$antes" && tiene_marca "$despues"; then que_paso='Mejora aplicada.'
-    elif tiene_marca "$antes" && ! tiene_marca "$despues"; then que_paso='Mejora deshecha.'
-    else que_paso='Cambio manual (sin la marca de este script).'; fi
-    [[ $nombre == *-noexistia-* ]] && que_paso+=' Antes no había ~/.ssh/config.'
+    if ! tiene_marca "$antes" && tiene_marca "$despues"; then que_paso=$(L 'Mejora aplicada.' 'Improvement applied.')
+    elif tiene_marca "$antes" && ! tiene_marca "$despues"; then que_paso=$(L 'Mejora deshecha.' 'Improvement undone.')
+    else que_paso=$(L 'Cambio manual (sin la marca de este script).' 'Manual change (without the mark of this script).'); fi
+    [[ $nombre == *-noexistia-* ]] && que_paso+=" $(L 'Antes no había ~/.ssh/config.' 'There was no ~/.ssh/config before.')"
 
     di "$i. $fecha. $que_paso"
     if (( fiable )); then
       ef_a=$(efectivo_con "$antes") || ef_a=''
       if [[ $despues == $CFG ]]; then ef_d=$actual_real; else ef_d=$(efectivo_con "$despues") || ef_d=''; fi
-      di "   Primer método antes: ${ef_a%%,*} ($(tipo "${ef_a%%,*}")). Después: ${ef_d%%,*} ($(tipo "${ef_d%%,*}"))."
+      di "   $(L 'Primer método antes' 'First method before'): ${ef_a%%,*} ($(tipo "${ef_a%%,*}")). $(L Después After): ${ef_d%%,*} ($(tipo "${ef_d%%,*}"))."
     else
-      di "   Líneas KexAlgorithms antes:"
-      lin=$(lineas_kex "$antes"); if [[ -n $lin ]]; then print -r -- "$lin"; else di "     (ninguna)"; fi
-      di "   Líneas KexAlgorithms después:"
+      di "   $(L 'Líneas KexAlgorithms antes' 'KexAlgorithms lines before'):"
+      lin=$(lineas_kex "$antes"); if [[ -n $lin ]]; then print -r -- "$lin"; else di "     $(L '(ninguna)' '(none)')"; fi
+      di "   $(L 'Líneas KexAlgorithms después' 'KexAlgorithms lines after'):"
       if [[ -f $despues ]]; then lin=$(lineas_kex "$despues"); else lin=''; fi
-      if [[ -n $lin ]]; then print -r -- "$lin"; else di "     (ninguna)"; fi
+      if [[ -n $lin ]]; then print -r -- "$lin"; else di "     $(L '(ninguna)' '(none)')"; fi
     fi
     if [[ -f $despues ]]; then
       otras=$(diff -- "$antes" "$despues" 2>/dev/null | grep -E '^[<>]' \
-              | grep -viE -e '^[<>][[:space:]]+(kexalgorithms([[:space:]]|=)|# (ssh-pq-kex|ssh-postcuantico-mac):)' | wc -l | tr -d ' ')
-      (( otras > 0 )) && di "   Otras líneas cambiadas: $otras. No se muestran (pueden contener servidores o IPs)."
+              | grep -viE -e '^[<>][[:space:]]+(kexalgorithms([[:space:]]|=)|match[[:space:]]+all[[:space:]]*$|# (ssh-pq-kex|ssh-postcuantico-mac|ssh-postcuantico-linux):|$)' | wc -l | tr -d ' ')
+      (( otras > 0 )) && di "   $(L "Otras líneas cambiadas: $otras. No se muestran (pueden contener servidores o IPs)." "Other changed lines: $otras. They are not shown (they can contain servers or IPs).")"
     fi
-    if [[ $nombre == *-noexistia-* ]]; then di "   Registro: ~/.ssh/$nombre"
-    else di "   Copia del estado anterior: ~/.ssh/$nombre"; fi
+    if [[ $nombre == *-noexistia-* ]]; then di "   $(L Registro Record): ~/.ssh/$nombre"
+    else di "   $(L 'Copia del estado anterior' 'Copy of the previous state'): ~/.ssh/$nombre"; fi
   done
 }
 
@@ -523,12 +781,26 @@ construir_linea() {
   print -r -- "KexAlgorithms ^${(j:,:)algs}"
 }
 
-validar_linea() {   # prueba la línea en un fichero aparte con cada ssh
-  local linea=$1 tmp bin lista
-  tmp=$(mktemp "$TMPD/t.XXXXXX") || return 1
-  print -r -- "$linea" > "$tmp"
+preparar_nuevo() {   # preparar_nuevo destino linea existia -> config actual + bloque al final
+  local destino=$1 linea=$2 existia=$3
+  {
+    if (( existia )); then
+      cat -- "$CFG"
+      if [[ -s $CFG ]]; then   # línea en blanco de separación, solo si el fichero tiene algo
+        [[ $(tail -c 1 -- "$CFG" | od -An -c | tr -d ' ') != '\n' ]] && print
+        print
+      fi
+    fi
+    print -r -- "$MARCA"
+    print -r -- 'Match all'
+    print -r -- "  $linea"
+  } > "$destino"
+}
+
+validar_nuevo() {   # prueba el fichero nuevo completo (con la config del sistema) con cada ssh
+  local f=$1 bin lista
   for bin in $CLIENTES; do
-    lista=$(lista_kex "$bin" -F "$tmp") || return 1
+    lista=$(efectivo_con "$f" "$bin") || return 1
     es_pq "${lista%%,*}" || return 1
   done
 }
@@ -540,91 +812,93 @@ aplicar() {
     local -a sin_pq=()
     for bin in $CLIENTES; do [[ -z $(pq_admitidos "$bin") ]] && sin_pq+=("$bin"); done
     if (( ${#sin_pq} == ${#CLIENTES} )); then
-      ESTADO='no post-cuántico. Esta versión de ssh no tiene métodos post-cuánticos.'
-      SIGUIENTE='Siguiente paso: actualiza macOS y ejecuta el script otra vez.'
+      ESTADO=$(L 'no post-cuántico. Esta versión de ssh no tiene métodos post-cuánticos.' 'not post-quantum. This ssh version has no post-quantum methods.')
+      SIGUIENTE=$(L 'Siguiente paso: actualiza macOS y ejecuta el script otra vez.' 'Next step: update macOS and run the script again.')
     else
-      ESTADO='no post-cuántico. No todos los ssh del Mac tienen métodos post-cuánticos.'
-      di "ssh sin métodos post-cuánticos:"
+      ESTADO=$(L 'no post-cuántico. No todos los ssh del Mac tienen métodos post-cuánticos.' 'not post-quantum. Not all ssh programs on the Mac have post-quantum methods.')
+      d2 "ssh sin métodos post-cuánticos:" "ssh without post-quantum methods:"
       for bin in $sin_pq; do di "  $bin ($("$bin" -V 2>&1))"; done
-      SIGUIENTE="Siguiente paso: actualiza ese ssh (Homebrew: brew upgrade openssh) y ejecuta el script otra vez."
+      SIGUIENTE=$(L 'Siguiente paso: actualiza ese ssh (Homebrew: brew upgrade openssh) y ejecuta el script otra vez.' 'Next step: update that ssh (Homebrew: brew upgrade openssh) and run the script again.')
     fi
     return 1
   }
 
-  titulo "4. Mejora"
-  di "Línea para el principio de ~/.ssh/config:"
-  di "  $linea"
-  di "Efecto: los métodos post-cuánticos van primero. Los demás siguen disponibles para servidores antiguos."
-  if [[ -f $CFG ]]; then di "Antes del cambio, el script guarda una copia de ~/.ssh/config."
-  else di "No hay ~/.ssh/config. El script lo crea con esta línea."; fi
+  titulo "5. $(L Mejora Improvement)"
+  d2 "Líneas para el final de ~/.ssh/config:" "Lines for the end of ~/.ssh/config:"
+  di "  Match all"
+  di "    $linea"
+  d2 "Efecto: los métodos post-cuánticos van primero. Los demás siguen disponibles para servidores antiguos." \
+     "Effect: post-quantum methods go first. The others stay available for old servers."
+  d2 "Los bloques Host que tengas antes siguen mandando para sus servidores." "Host blocks that come before it still decide for their servers."
+  if [[ -f $CFG ]]; then d2 "Antes del cambio, el script guarda una copia de ~/.ssh/config." "Before the change, the script saves a copy of ~/.ssh/config."
+  else d2 "No hay ~/.ssh/config. El script lo crea con estas líneas." "There is no ~/.ssh/config. The script creates it with these lines."; fi
 
-  validar_linea "$linea" || {
-    di "Prueba previa: error."
-    ESTADO='no post-cuántico. La prueba previa de la línea no es correcta.'
+  local existia=0 prueba
+  [[ -f $CFG ]] && existia=1
+  prueba=$(mktemp "$TMPD/t.XXXXXX") || error "$(L 'no se puede crear un fichero temporal.' 'a temporary file cannot be created.')"
+  preparar_nuevo "$prueba" "$linea" $existia
+  if ! validar_nuevo "$prueba"; then
+    di "$(L 'Prueba previa: error.' 'Test before the change: error.')"
+    analizar_kex "$CFG"
+    local i
+    for (( i = 1; i <= ${#KX_N}; i++ )); do
+      if (( KX_GLOBAL[i] && ! KX_EFECTO[i] )); then
+        di "$(L "La línea ${KX_N[i]} de tu ~/.ssh/config es general y manda sobre la nueva: ${KX_TXT[i]}" "Line ${KX_N[i]} of your ~/.ssh/config is general and wins over the new one: ${KX_TXT[i]}")"
+        SIGUIENTE=$(L "Siguiente paso: quita o cambia esa línea y ejecuta el script otra vez." "Next step: remove or change that line and run the script again.")
+        break
+      fi
+    done
+    ESTADO=$(L 'no post-cuántico. La prueba previa no es correcta. No hay cambios.' 'not post-quantum. The test before the change is not correct. No changes.')
     return 1
-  }
-  di "Prueba previa (en un fichero aparte): correcta."
-
-  if [[ -f $CFG ]]; then
-    local otras
-    otras=$(grep -niE -e '^[[:space:]]*kexalgorithms([[:space:]]|=)' -- "$CFG")
-    if [[ -n $otras ]]; then
-      print
-      di "ATENCIÓN: ~/.ssh/config ya tiene líneas KexAlgorithms:"
-      print -r -- "$otras" | sed 's/^\([0-9]*\):[[:space:]]*/  línea \1: /'
-      di "La línea nueva tiene prioridad. Un servidor antiguo puede dejar de conectar."
-      di "Si ocurre, ejecuta el script con --deshacer."
-      preguntar_si "¿Continuar?" || { ESTADO='no post-cuántico. Mejora cancelada.'; return 1 }
-    fi
   fi
+  d2 "Prueba previa (en un fichero aparte): correcta." "Test before the change (in a separate file): correct."
 
   if (( POLITICA_RESTRICTIVA )); then
     print
-    di "ATENCIÓN: el Mac usa una lista cerrada de métodos ($POLITICA_NOMBRE)."
-    di "Normalmente la define la empresa, por ejemplo para cumplir FIPS 140."
-    di "La mejora anula esta lista para tu usuario. Consulta antes al administrador del Mac."
-    local r
-    [[ -t 0 ]] || error "no hay una Terminal para responder." "Ejecuta el script en Terminal."
-    read -r "r?Para continuar, escribe ANULAR. Para cancelar, pulsa Intro: "
-    [[ $r == ANULAR ]] || { ESTADO='no post-cuántico. Mejora cancelada.'; return 1 }
+    di "$(L "ATENCIÓN: el Mac usa una lista cerrada de métodos ($POLITICA_NOMBRE)." "WARNING: the Mac uses a closed list of methods ($POLITICA_NOMBRE).")"
+    d2 "Normalmente la define la empresa, por ejemplo para cumplir FIPS 140." "Usually the company sets it, for example to comply with FIPS 140."
+    d2 "La mejora anula esta lista para tu usuario. Consulta antes al administrador del Mac." \
+       "The improvement overrides this list for your user. Ask the Mac administrator first."
+    local r clave=$(L ANULAR OVERRIDE)
+    [[ -t 0 ]] || error "$(L 'no hay una Terminal para responder.' 'there is no Terminal to answer.')" "$(L 'Ejecuta el script en Terminal.' 'Run the script in Terminal.')"
+    read -r "r?$(L "Para continuar, escribe $clave. Para cancelar, pulsa Intro: " "To continue, type $clave. To cancel, press Return: ")" || r=''
+    [[ $r == $clave ]] || { ESTADO=$(L 'no post-cuántico. Mejora cancelada.' 'not post-quantum. Improvement cancelled.'); return 1 }
   fi
 
   print
-  preguntar_si "¿Aplicar la mejora?" || { ESTADO='no post-cuántico. Mejora cancelada.'; SIGUIENTE=''; return 1 }
+  preguntar_si "$(L '¿Aplicar la mejora?' 'Apply the improvement?')" || { ESTADO=$(L 'no post-cuántico. Mejora cancelada.' 'not post-quantum. Improvement cancelled.'); SIGUIENTE=''; return 1 }
 
   local creo_dir=0
   if [[ ! -d $DIR_SSH ]]; then
-    mkdir -m 700 -- "$DIR_SSH" || error "no se puede crear ~/.ssh."
+    mkdir -m 700 -- "$DIR_SSH" || error "$(L 'no se puede crear ~/.ssh.' '~/.ssh cannot be created.')"
     creo_dir=1
   fi
 
-  local bak nuevo existia=0
-  [[ -f $CFG ]] && existia=1
-  bak=$(copia_seguridad) || error "no se puede guardar la copia." "~/.ssh/config no tiene cambios."
+  local bak nuevo
+  bak=$(copia_seguridad) || error "$(L 'no se puede guardar la copia.' 'the copy cannot be saved.')" "$(L '~/.ssh/config no tiene cambios.' '~/.ssh/config has no changes.')"
   BAK_EN_CURSO=$bak
-  nuevo=$(mktemp "$TMPD/t.XXXXXX") || falla_sin_cambios "no se puede crear un fichero temporal."
-  { print -r -- "$MARCA"; print -r -- "$linea"; if (( existia )); then cat -- "$CFG"; fi } > "$nuevo" \
-    || falla_sin_cambios "no se puede preparar el fichero nuevo."
-  escribir_atomico "$CFG" "$nuevo" || falla_sin_cambios "no se puede escribir ~/.ssh/config."
+  nuevo=$(mktemp "$TMPD/t.XXXXXX") || falla_sin_cambios "$(L 'no se puede crear un fichero temporal.' 'a temporary file cannot be created.')"
+  preparar_nuevo "$nuevo" "$linea" $existia || falla_sin_cambios "$(L 'no se puede preparar el fichero nuevo.' 'the new file cannot be prepared.')"
+  escribir_atomico "$CFG" "$nuevo" || falla_sin_cambios "$(L 'no se puede escribir ~/.ssh/config.' '~/.ssh/config cannot be written.')"
   if (( existia )); then
-    QUE_CAMBIO='línea añadida al principio de ~/.ssh/config.'
-    SIGUIENTE="Copia del estado anterior: ~/.ssh/${bak:t}"$'\n'
+    QUE_CAMBIO=$(L 'líneas añadidas al final de ~/.ssh/config.' 'lines added at the end of ~/.ssh/config.')
+    SIGUIENTE="$(L 'Copia del estado anterior' 'Copy of the previous state'): ~/.ssh/${bak:t}"$'\n'
   else
-    QUE_CAMBIO='~/.ssh/config creado con la línea de la mejora.'
-    SIGUIENTE="Registro: ~/.ssh/${bak:t}"$'\n'
+    QUE_CAMBIO=$(L '~/.ssh/config creado con las líneas de la mejora.' '~/.ssh/config created with the improvement lines.')
+    SIGUIENTE="$(L Registro Record): ~/.ssh/${bak:t}"$'\n'
   fi
-  SIGUIENTE+="Para deshacer: zsh ${SCRIPT:t} --deshacer"$'\n'
-  SIGUIENTE+="El cambio es solo para tu usuario. En otras cuentas u otros Mac, ejecuta el script otra vez."
+  SIGUIENTE+="$(L 'Para deshacer' 'To undo'): zsh ${SCRIPT:t} $(L --deshacer --undo)"$'\n'
+  SIGUIENTE+=$(L 'El cambio es solo para tu usuario. En otras cuentas u otros Mac, ejecuta el script otra vez.' 'The change is only for your user. On other accounts or other Macs, run the script again.')
   BAK_EN_CURSO=''
 
-  titulo "5. Verificación"
+  titulo "6. $(L Verificación Verification)"
   local bin lista fallo=0
   for bin in $CLIENTES; do
     lista=$(lista_kex "$bin") || lista=''
     if [[ -n $lista ]] && es_pq "${lista%%,*}"; then
-      di "$bin: ${lista%%,*} (post-cuántico). Correcto."
+      di "$bin: ${lista%%,*} ($(tipo "${lista%%,*}")). $(L Correcto. Correct.)"
     else
-      di "$bin: ${${lista%%,*}:-sin dato}. Incorrecto."; fallo=1
+      di "$bin: ${${lista%%,*}:-$(L 'sin dato' 'no data')}. $(L Incorrecto. 'Not correct.')"; fallo=1
     fi
   done
 
@@ -635,18 +909,18 @@ aplicar() {
       rm -f -- "$CFG" "$bak"
     fi
     if (( existia )) && cmp -s -- "$CFG" "$nuevo"; then
-      ESTADO='error. La verificación falló y no se pudo restaurar ~/.ssh/config.'
-      QUE_CAMBIO='línea añadida (sin verificar).'
-      SIGUIENTE="Revisa ~/.ssh/config. Copia del estado anterior: ~/.ssh/${bak:t}"
+      ESTADO=$(L 'error. La verificación falló y no se pudo restaurar ~/.ssh/config.' 'error. The verification failed and ~/.ssh/config could not be restored.')
+      QUE_CAMBIO=$(L 'líneas añadidas (sin verificar).' 'lines added (not verified).')
+      SIGUIENTE="$(L 'Revisa ~/.ssh/config. Copia del estado anterior' 'Check ~/.ssh/config. Copy of the previous state'): ~/.ssh/${bak:t}"
     else
-      ESTADO='no post-cuántico. La verificación falló.'
-      QUE_CAMBIO='ninguno. El script restauró el estado anterior.'
-      (( creo_dir )) && QUE_CAMBIO+=' Queda la carpeta ~/.ssh vacía.'
+      ESTADO=$(L 'no post-cuántico. La verificación falló.' 'not post-quantum. The verification failed.')
+      QUE_CAMBIO=$(L 'ninguno. El script restauró el estado anterior.' 'none. The script restored the previous state.')
+      (( creo_dir )) && QUE_CAMBIO+=" $(L 'Queda la carpeta ~/.ssh vacía.' 'The empty ~/.ssh folder remains.')"
       SIGUIENTE=''
     fi
     return 1
   fi
-  ESTADO='post-cuántico. Mejora aplicada y verificada.'
+  ESTADO=$(L 'post-cuántico. Mejora aplicada y verificada.' 'post-quantum. Improvement applied and verified.')
   return 0
 }
 
@@ -655,119 +929,156 @@ aplicar() {
 deshacer() {
   comprobar_fichero_config
   if ! ya_aplicado; then
-    di "~/.ssh/config no tiene la línea de este script."
-    di "El script no quita líneas manuales."
-    ESTADO='sin cambios que deshacer.'
+    d2 "~/.ssh/config no tiene la línea de este script." "~/.ssh/config does not have the line of this script."
+    d2 "El script no quita líneas manuales." "The script does not remove manual lines."
+    ESTADO=$(L 'sin cambios que deshacer.' 'no changes to undo.')
     return 0
   fi
-  di "El script quita su línea de ~/.ssh/config. El resto no cambia."
-  di "Antes del cambio, el script guarda una copia."
-  preguntar_si "¿Quitar la línea?" || { ESTADO='cancelado.'; return 1 }
+  d2 "El script quita sus líneas de ~/.ssh/config. El resto no cambia." "The script removes its lines from ~/.ssh/config. The rest does not change."
+  d2 "Antes del cambio, el script guarda una copia." "Before the change, the script saves a copy."
+  preguntar_si "$(L '¿Quitar las líneas?' 'Remove the lines?')" || { ESTADO=$(L 'cancelado.' 'cancelled.'); return 1 }
   local bak nuevo
-  bak=$(copia_seguridad) || error "no se puede guardar la copia." "~/.ssh/config no tiene cambios."
+  bak=$(copia_seguridad) || error "$(L 'no se puede guardar la copia.' 'the copy cannot be saved.')" "$(L '~/.ssh/config no tiene cambios.' '~/.ssh/config has no changes.')"
   BAK_EN_CURSO=$bak
-  nuevo=$(mktemp "$TMPD/t.XXXXXX") || falla_sin_cambios "no se puede crear un fichero temporal."
-  awk -v m="$MARCA" -v m2="$MARCA_ANTIGUA" '
-    $0==m || $0==m2 { salta=1; next }
-    salta==1 { salta=0; if (tolower($1) ~ /^kexalgorithms/) next }
-    { print }' "$CFG" > "$nuevo" || falla_sin_cambios "no se puede preparar el fichero."
-  escribir_atomico "$CFG" "$nuevo" || falla_sin_cambios "no se puede escribir ~/.ssh/config."
-  QUE_CAMBIO='línea del script quitada de ~/.ssh/config.'
-  SIGUIENTE="Copia del estado anterior: ~/.ssh/${bak:t}"$'\n'"Para aplicar la mejora otra vez: zsh ${SCRIPT:t}"
+  nuevo=$(mktemp "$TMPD/t.XXXXXX") || falla_sin_cambios "$(L 'no se puede crear un fichero temporal.' 'a temporary file cannot be created.')"
+  # Quita la marca, un "Match all" justo detrás (versión 2.0) y la línea KexAlgorithms.
+  # También quita la línea en blanco que el script deja justo antes de la marca.
+  awk -v m1="$MARCA" -v m2="$MARCA_ANTIGUA" -v m3="$MARCA_LINUX" '
+    function vaciar() { while (blancos > 0) { print ""; blancos-- } }
+    $0==m1 || $0==m2 || $0==m3 { if (blancos > 0) blancos--; vaciar(); salta=1; next }
+    salta==1 { t=tolower($0); gsub(/^[ \t]+|[ \t]+$/, "", t)
+               if (t == "match all") next
+               salta=0; if (tolower($1) ~ /^kexalgorithms/) next }
+    /^[ \t]*$/ { blancos++; next }
+    { vaciar(); print }
+    END { vaciar() }' "$CFG" > "$nuevo" || falla_sin_cambios "$(L 'no se puede preparar el fichero.' 'the file cannot be prepared.')"
+  escribir_atomico "$CFG" "$nuevo" || falla_sin_cambios "$(L 'no se puede escribir ~/.ssh/config.' '~/.ssh/config cannot be written.')"
+  QUE_CAMBIO=$(L 'líneas del script quitadas de ~/.ssh/config.' 'script lines removed from ~/.ssh/config.')
+  SIGUIENTE="$(L 'Copia del estado anterior' 'Copy of the previous state'): ~/.ssh/${bak:t}"$'\n'"$(L 'Para aplicar la mejora otra vez' 'To apply the improvement again'): zsh ${SCRIPT:t}"
   BAK_EN_CURSO=''
   local primero=${$(lista_kex "${CLIENTES[1]}")%%,*}
-  ESTADO="mejora deshecha. Primer método: ${primero:-sin dato} ($(tipo "$primero"))."
+  ESTADO="$(L 'mejora deshecha. Primer método' 'improvement undone. First method'): ${primero:-$(L 'sin dato' 'no data')} ($(tipo "$primero"))."
 }
 
 # ---------- servidores ----------
 
-typeset -gi N_PQ=0 N_CLASICO=0 N_FALLO=0
+typeset -gi N_PQ=0 N_CLASICO=0 N_FALLO=0 N_CURVA256=0
 typeset -g CLIENTE_PQ=''
 
 explicar_fallo() {
   case $1 in
-    *refused*)          print -r -- 'el servidor rechaza la conexión. Comprueba el puerto y que SSH está activo' ;;
-    *timed\ out*)       print -r -- 'el servidor no responde. Comprueba la dirección' ;;
-    *No\ route*)        print -r -- 'el servidor no está en la red' ;;
-    *resolve*)          print -r -- 'el nombre no existe. Comprueba la dirección' ;;
-    *closed*|*reset*)   print -r -- 'el servidor cierra la conexión' ;;
-    *)                  print -r -- 'causa desconocida' ;;
+    *no\ matching*)     L 'no hay ningún método en común con el servidor' 'there is no method in common with the server' ;;
+    *refused*)          L 'el servidor rechaza la conexión. Comprueba el puerto y que SSH está activo' 'the server refuses the connection. Check the port and that SSH is on' ;;
+    *timed\ out*)       L 'el servidor no responde. Comprueba la dirección' 'the server does not answer. Check the address' ;;
+    *No\ route*)        L 'el servidor no está en la red' 'the server is not on the network' ;;
+    *resolve*)          L 'el nombre no existe. Comprueba la dirección' 'the name does not exist. Check the address' ;;
+    *closed*|*reset*)   L 'el servidor cierra la conexión' 'the server closes the connection' ;;
+    *)                  L 'causa desconocida' 'unknown cause' ;;
   esac
 }
 
+kex_negociado() {   # kex_negociado destino puerto [opciones ssh...] -> salida de ssh -v
+  local destino=$1 puerto=$2; shift 2
+  local -a opp=()
+  [[ -n $puerto ]] && opp=(-p "$puerto")   # sin puerto: manda ~/.ssh/config (o el 22)
+  "${CLIENTES[1]}" -v $opp "$@" \
+      -o BatchMode=yes -o ConnectTimeout=5 -o ControlPath=none -o UpdateHostKeys=no \
+      -o ClearAllForwardings=yes -o PermitLocalCommand=no \
+      "$destino" true 2>&1 </dev/null | tr -d '\r'   # ssh puede terminar líneas con \r
+}
+
 probar_uno() {   # solo muestra el nombre elegido y el método acordado
-  local etiqueta=$1 destino=$2 puerto=$3 salida kex motivo
-  if [[ -z $destino || $destino == -* ]]; then di "$etiqueta: dirección no válida."; N_FALLO+=1; return; fi
-  if [[ $puerto != <1-65535> ]]; then di "$etiqueta: puerto no válido. Usa un número de 1 a 65535."; N_FALLO+=1; return; fi
+  local etiqueta=$1 destino=$2 puerto=$3 salida kex motivo alt
+  if [[ -z $destino || $destino == -* ]]; then di "$etiqueta: $(L 'dirección no válida.' 'address not valid.')"; N_FALLO+=1; return; fi
+  if [[ -n $puerto && $puerto != <1-65535> ]]; then di "$etiqueta: $(L 'puerto no válido. Usa un número de 1 a 65535.' 'port not valid. Use a number from 1 to 65535.')"; N_FALLO+=1; return; fi
   if [[ -z $CLIENTE_PQ ]]; then
     if es_pq "${$(lista_kex "${CLIENTES[1]}")%%,*}"; then CLIENTE_PQ=si; else CLIENTE_PQ=no; fi
   fi
-  salida=$("${CLIENTES[1]}" -v -p "$puerto" \
-      -o BatchMode=yes -o ConnectTimeout=5 -o ControlPath=none -o UpdateHostKeys=no \
-      -o ClearAllForwardings=yes -o PermitLocalCommand=no \
-      "$destino" true 2>&1 </dev/null | tr -d '\r')   # ssh puede terminar líneas con \r
+  salida=$(kex_negociado "$destino" "$puerto")
   kex=$(print -r -- "$salida" | grep -m1 -e 'kex: algorithm:' | sed 's/.*kex: algorithm: //')
+  [[ $kex == '(no match)' ]] && kex=''
   if [[ -z $kex ]]; then
-    motivo=$(print -r -- "$salida" | grep -oE -e 'Connection refused|Connection timed out|Operation timed out|No route to host|Could not resolve hostname|Connection closed|Connection reset' | head -1)
-    di "$etiqueta: sin conexión. Causa: $(explicar_fallo "$motivo")."; N_FALLO+=1
-  elif es_pq "$kex"; then
-    di "$etiqueta: $kex (post-cuántico)."; N_PQ+=1
-  elif [[ $CLIENTE_PQ == no ]]; then
-    di "$etiqueta: $kex (no post-cuántico). Tu Mac ofrece primero un método no post-cuántico. Aplica la mejora y comprueba otra vez."; N_CLASICO+=1
-  else
-    di "$etiqueta: $kex (no post-cuántico). El servidor no admite métodos post-cuánticos."; N_CLASICO+=1
+    motivo=$(print -r -- "$salida" | grep -oE -e 'no matching key exchange method|Connection refused|Connection timed out|Operation timed out|No route to host|Could not resolve hostname|Connection closed|Connection reset' | head -1)
+    di "$etiqueta: $(L 'sin conexión. Causa' 'no connection. Cause'): $(explicar_fallo "$motivo")."; N_FALLO+=1
+    return
+  fi
+  if es_pq "$kex"; then
+    di "$etiqueta: $kex ($(tipo $kex))."; N_PQ+=1
+    return
+  fi
+  N_CLASICO+=1
+  if [[ $CLIENTE_PQ == no ]]; then
+    di "$etiqueta: $kex ($(tipo $kex)). $(L 'Tu Mac ofrece primero un método no post-cuántico. Aplica la mejora y comprueba otra vez.' 'Your Mac offers a method that is not post-quantum first. Apply the improvement and check again.')"
+    return
+  fi
+  di "$etiqueta: $kex ($(tipo $kex)). $(L 'El servidor no admite métodos post-cuánticos.' 'The server does not support post-quantum methods.')"
+  if [[ $kex == ecdh-sha2-nistp(384|521) ]]; then
+    di "  $(L 'Curva P-384 o P-521: válida como solución temporal.' 'P-384 or P-521 curve: valid as a temporary solution.')"
+  fi
+  if es_curva256 "$kex"; then
+    N_CURVA256+=1
+    # Se comprueba de verdad si el servidor admite una curva mayor (P-521 o P-384).
+    alt=$(kex_negociado "$destino" "$puerto" -o KexAlgorithms=ecdh-sha2-nistp521,ecdh-sha2-nistp384 | grep -m1 -e 'kex: algorithm:' | sed 's/.*kex: algorithm: //')
+    [[ $alt == '(no match)' ]] && alt=
+    if [[ -n $alt ]]; then
+      di "  $(L "Curva de 256 bits: la NSA pide revisarla. El servidor admite $alt. Úsalo con un bloque Host (ver --ayuda, \"Ajustes por servidor\")." "256-bit curve: the NSA asks to review it. The server supports $alt. Use it with a Host block (see --help, \"Per-server settings\").")"
+    else
+      di "  $(L 'Curva de 256 bits: la NSA pide revisarla. El servidor no admite P-384 ni P-521. Limita su acceso a tu red local o a una VPN.' '256-bit curve: the NSA asks to review it. The server supports neither P-384 nor P-521. Limit its access to your local network or a VPN.')"
+    fi
   fi
 }
 
 resumen_servidores() {
   print
-  di "Total: $N_PQ post-cuántico, $N_CLASICO no post-cuántico, $N_FALLO sin conexión."
-  di "Nota: con ProxyJump, el resultado es el del primer servidor de la cadena."
-  # En --servidores, el total es el estado. En el modo guiado, el estado del Mac no cambia.
-  [[ $modo == --servidores ]] && ESTADO="$N_PQ post-cuántico, $N_CLASICO no post-cuántico, $N_FALLO sin conexión."
+  local total="$N_PQ $(L post-cuántico post-quantum), $N_CLASICO $(L 'no post-cuántico' 'not post-quantum'), $N_FALLO $(L 'sin conexión' 'no connection')."
+  di "Total: $total"
+  (( N_CURVA256 )) && di "$(L "Con curva de 256 bits: $N_CURVA256." "With a 256-bit curve: $N_CURVA256.")"
+  d2 "Nota: con ProxyJump, el resultado es el del primer servidor de la cadena." "Note: with ProxyJump, the result is the one of the first server in the chain."
+  [[ $modo == --servidores ]] && ESTADO=$total
   return 0
 }
 
 probar_servidores() {
-  titulo "Servidores"
-  di "Solo se acuerda el método. No se inicia sesión. No se envían claves."
-  di "El resultado muestra el nombre, no la dirección."
-  di "ATENCIÓN: lo que escribes queda en la pantalla. Quita las direcciones antes de compartir la salida."
-  [[ -t 0 ]] || error "no hay una Terminal para responder." "Para una lista, usa: --servidores lista.txt"
+  titulo "$(L Servidores Servers)"
+  d2 "Solo se acuerda el método. No se inicia sesión. No se envían claves." "Only the method is agreed. No session starts. No keys are sent."
+  d2 "El resultado muestra el nombre, no la dirección." "The result shows the name, not the address."
+  d2 "ATENCIÓN: lo que escribes queda en la pantalla. Quita las direcciones antes de compartir la salida." \
+     "WARNING: what you type stays on the screen. Remove the addresses before you share the output."
+  [[ -t 0 ]] || error "$(L 'no hay una Terminal para responder.' 'there is no Terminal to answer.')" "$(L 'Para una lista, usa: --servidores lista.txt' 'For a list, use: --servers list.txt')"
   local etiqueta destino puerto
   while true; do
     print
-    read -r "etiqueta?Nombre (Intro para terminar): " || break    # Ctrl-D también termina
-    [[ -z $etiqueta || $etiqueta == (s|S|salir|SALIR|q) ]] && break
-    read -r "destino?Dirección: " || break
+    read -r "etiqueta?$(L 'Nombre (Intro para terminar): ' 'Name (Return to finish): ')" || break    # Ctrl-D también termina
+    [[ -z $etiqueta || $etiqueta == (s|S|salir|SALIR|q|Q|quit|exit) ]] && break
+    read -r "destino?$(L 'Dirección: ' 'Address: ')" || break
     [[ -z $destino ]] && break
-    read -r "puerto?Puerto [22]: " || break
-    probar_uno "$etiqueta" "$destino" "${puerto:-22}"
+    read -r "puerto?$(L 'Puerto (Intro: el de ~/.ssh/config o el 22)' 'Port (Return: the one in ~/.ssh/config, or 22)'): " || break
+    probar_uno "$etiqueta" "$destino" "$puerto"
   done
   resumen_servidores
 }
 
 probar_fichero() {   # una línea por servidor: "nombre dirección [puerto]" o solo "dirección"
-  setopt local_options extended_glob   # para [[:space:]]#
+  setopt local_options extended_glob
   local f=$1
-  [[ -L $f ]] && error "la lista es un enlace." "Usa el fichero original."
-  [[ -f $f && -r $f ]] || error "no se puede leer la lista (${f:t})."
-  titulo "Servidores (${f:t})"
-  di "Solo se acuerda el método. No se inicia sesión. No se envían claves."
+  [[ -L $f ]] && error "$(L 'la lista es un enlace.' 'the list is a link.')" "$(L 'Usa el fichero original.' 'Use the original file.')"
+  [[ -f $f && -r $f ]] || error "$(L "no se puede leer la lista (${f:t})." "the list cannot be read (${f:t}).")"
+  titulo "$(L Servidores Servers) (${f:t})"
+  d2 "Solo se acuerda el método. No se inicia sesión. No se envían claves." "Only the method is agreed. No session starts. No keys are sent."
   local linea etiqueta destino puerto
   local -i n=0
   local -a campos
   while IFS= read -r linea || [[ -n $linea ]]; do
     n+=1
-    linea=${linea%%$'\r'}                       # finales de línea de Windows
-    linea=${${linea%%\#*}##[[:space:]]#}        # sin comentarios ni espacios iniciales
+    linea=${linea%%$'\r'}
+    linea=${${linea%%\#*}##[[:space:]]#}
     [[ -z ${linea//[[:space:]]/} ]] && continue
     campos=(${=linea})
     case ${#campos} in
-      1) etiqueta=${campos[1]}; destino=${campos[1]}; puerto=22 ;;
-      2) etiqueta=${campos[1]}; destino=${campos[2]}; puerto=22 ;;
+      1) etiqueta=${campos[1]}; destino=${campos[1]}; puerto='' ;;
+      2) etiqueta=${campos[1]}; destino=${campos[2]}; puerto='' ;;
       3) etiqueta=${campos[1]}; destino=${campos[2]}; puerto=${campos[3]} ;;
-      *) di "Línea $n: formato no válido. Usa \"nombre dirección [puerto]\"."; N_FALLO+=1; continue ;;
+      *) di "$(L "Línea $n: formato no válido. Usa \"nombre dirección [puerto]\"." "Line $n: format not valid. Use \"name address [port]\".")"; N_FALLO+=1; continue ;;
     esac
     probar_uno "$etiqueta" "$destino" "$puerto"
   done < "$f"
@@ -776,23 +1087,21 @@ probar_fichero() {   # una línea por servidor: "nombre dirección [puerto]" o s
 
 # ---------- actualizaciones de macOS ----------
 
-typeset -g SU_PID=''   # proceso de softwareupdate (se detiene al salir)
-
 consultar_actualizaciones() {
-  setopt local_options extended_glob   # para [[:space:]]#
+  setopt local_options extended_glob
   local su=/usr/sbin/softwareupdate salida linea nombre_act version reinicio
   local -i i=0 rc=0 n=0
-  titulo "Actualizaciones de macOS"
-  [[ -x $su ]] || error "no hay softwareupdate en este Mac."
-  di "Consulta a Apple. Puede tardar hasta 90 segundos. No instala nada."
+  titulo "$(L 'Actualizaciones de macOS' 'macOS updates')"
+  [[ -x $su ]] || error "$(L 'no hay softwareupdate en este Mac.' 'there is no softwareupdate on this Mac.')"
+  d2 "Consulta a Apple. Puede tardar hasta 90 segundos. No instala nada." "It asks Apple. It can take up to 90 seconds. It installs nothing."
   salida="$TMPD/softwareupdate.txt"
   "$su" --list > "$salida" 2>&1 < /dev/null &
   SU_PID=$!
   while kill -0 $SU_PID 2>/dev/null; do
-    if (( i++ >= 180 )); then   # 90 s como máximo
+    if (( i++ >= 180 )); then
       kill $SU_PID 2>/dev/null; SU_PID=''
-      ESTADO='sin respuesta de Apple en 90 segundos.'
-      SIGUIENTE='Siguiente paso: comprueba la conexión a Internet y ejecuta la opción otra vez.'
+      ESTADO=$(L 'sin respuesta de Apple en 90 segundos.' 'no answer from Apple in 90 seconds.')
+      SIGUIENTE=$(L 'Siguiente paso: comprueba la conexión a Internet y ejecuta la opción otra vez.' 'Next step: check the Internet connection and run the option again.')
       return 1
     fi
     sleep 0.5
@@ -800,101 +1109,127 @@ consultar_actualizaciones() {
   wait $SU_PID; rc=$?; SU_PID=''
 
   if grep -qi -e 'No new software available' -- "$salida"; then
-    di "No hay actualizaciones pendientes."
-    ESTADO='macOS al día.'
+    d2 "No hay actualizaciones pendientes." "There are no pending updates."
+    ESTADO=$(L 'macOS al día.' 'macOS up to date.')
     return 0
   fi
   while IFS= read -r linea; do
     [[ $linea == *Title:* ]] || continue
     nombre_act=${${${linea#*Title:}%%,*}##[[:space:]]#}
     version=''; [[ $linea == *Version:* ]] && version=${${${linea#*Version:}%%,*}##[[:space:]]#}
-    reinicio=''; [[ $linea == *(#i)action:[[:space:]]#restart* ]] && reinicio=' Necesita reiniciar.'
-    di "- ${nombre_act}${version:+. Versión $version}.$reinicio"
+    reinicio=''; [[ $linea == *(#i)action:[[:space:]]#restart* ]] && reinicio=" $(L 'Necesita reiniciar.' 'Needs a restart.')"
+    di "- ${nombre_act}${version:+. $(L Versión Version) $version}.$reinicio"
     n+=1
   done < "$salida"
   if (( n > 0 )); then
-    ESTADO="$n actualizaciones pendientes."
-    (( n == 1 )) && ESTADO='1 actualización pendiente.'
-    SIGUIENTE='Siguiente paso: instálalas en Ajustes del Sistema > General > Actualización de software.'
+    if (( n == 1 )); then ESTADO=$(L '1 actualización pendiente.' '1 pending update.'); else ESTADO=$(L "$n actualizaciones pendientes." "$n pending updates."); fi
+    SIGUIENTE=$(L 'Siguiente paso: instálalas en Ajustes del Sistema > General > Actualización de software.' 'Next step: install them in System Settings > General > Software Update.')
     return 0
   fi
-  di "Apple no da una respuesta clara. Mensaje de softwareupdate:"
+  d2 "Apple no da una respuesta clara. Mensaje de softwareupdate:" "Apple does not give a clear answer. softwareupdate says:"
   grep -v -e '^[[:space:]]*$' -e 'Software Update Tool' -e 'Finding available software' -- "$salida" | head -3 | sed 's/^/  /'
-  ESTADO='consulta no completada.'
-  SIGUIENTE='Siguiente paso: comprueba la conexión a Internet o abre Ajustes del Sistema > General > Actualización de software.'
+  ESTADO=$(L 'consulta no completada.' 'check not completed.')
+  SIGUIENTE=$(L 'Siguiente paso: comprueba la conexión a Internet o abre Ajustes del Sistema > General > Actualización de software.' 'Next step: check the Internet connection or open System Settings > General > Software Update.')
   return 1
 }
 
 # ---------- principal ----------
 
-cabecera() { di "ssh-postcuantico-mac.sh $VERSION. Opción: $OPCION_TXT"; di "Para ver qué significa cada paso: zsh ${SCRIPT:t} --ayuda"; }
+cabecera() {
+  di "ssh-postcuantico-mac.sh $VERSION. $(L Opción Option): $OPCION_TXT"
+  di "$(L 'Para ver qué significa cada paso' 'To see what each step means'): zsh ${SCRIPT:t} $(L --ayuda --help)"
+}
 
+# Opciones en español y en inglés; internamente se usan los nombres en español.
 modo=${1:-guiado}
 case $modo in
-  --ayuda|-h|--help)
+  --help|-h)        modo=--ayuda ;;
+  --check)          modo=--comprobar ;;
+  --servers)        modo=--servidores ;;
+  --undo)           modo=--deshacer ;;
+  --updates)        modo=--actualizaciones ;;
+esac
+
+case $modo in
+  --ayuda)
     (( $# > 1 )) && { uso; exit 2 }
     uso; exit 0 ;;
   --servidores)
     (( $# > 2 )) && { uso; exit 2 }
-    OPCION_TXT='--servidores (solo lectura)'
+    OPCION_TXT="$(L '--servidores (solo lectura)' '--servers (read only)')"
     cabecera
     if (( $# == 2 )); then probar_fichero "$2"; else probar_servidores; fi
     exit 0 ;;
   --deshacer)
     (( $# > 1 )) && { uso; exit 2 }
-    OPCION_TXT='--deshacer (pide permiso)'
+    OPCION_TXT="$(L '--deshacer (pide permiso)' '--undo (asks first)')"
     cabecera
     print
     deshacer; exit $? ;;
   --actualizaciones)
     (( $# > 1 )) && { uso; exit 2 }
-    OPCION_TXT='--actualizaciones (consulta a Apple; no instala nada)'
+    OPCION_TXT="$(L '--actualizaciones (consulta a Apple; no instala nada)' '--updates (asks Apple; installs nothing)')"
     cabecera
     consultar_actualizaciones; exit $? ;;
   --comprobar)
     (( $# > 1 )) && { uso; exit 2 }
-    OPCION_TXT='--comprobar (solo lectura)' ;;
+    OPCION_TXT="$(L '--comprobar (solo lectura)' '--check (read only)')" ;;
   guiado)
-    OPCION_TXT='modo guiado (pide permiso antes de cambiar)' ;;
+    OPCION_TXT="$(L 'modo guiado (pide permiso antes de cambiar)' 'guided mode (asks before changing anything)')" ;;
   *)
-    print -u2 -r -- "ERROR: la opción \"$modo\" no existe."
-    print -u2 -r -- "Para ver las opciones: zsh ${SCRIPT:t} --ayuda"
+    print -u2 -r -- "ERROR: $(L "la opción \"$modo\" no existe." "the option \"$modo\" does not exist.")"
+    print -u2 -r -- "$(L 'Para ver las opciones' 'To see the options'): zsh ${SCRIPT:t} $(L --ayuda --help)"
     exit 2 ;;
 esac
 
+ETQ_ESTADO=$(L 'Intercambio de claves' 'Key exchange')
 cabecera
 comprobar_fichero_config
 paso_mac
 paso_orden
 paso_porque
+paso_claves
 [[ $modo == --comprobar ]] && paso_historial
+
+# Aviso: líneas por servidor que no tienen efecto (por ejemplo, con la línea de una
+# versión anterior al principio del fichero).
+nota_sin_efecto() {
+  (( HAY_SIN_EFECTO )) || return 0
+  local t=$(L 'Hay líneas KexAlgorithms por servidor sin efecto: una línea general anterior manda (paso 3).' 'There are per-server KexAlgorithms lines with no effect: an earlier general line wins (step 3).')
+  if ya_aplicado; then
+    t+=$'\n'$(L "Si esa línea general es de este script (versión anterior a 2.0), ejecuta \"zsh ${SCRIPT:t} --deshacer\" y después \"zsh ${SCRIPT:t}\" para moverla al final." "If that general line is from this script (version before 2.0), run \"zsh ${SCRIPT:t} --undo\" and then \"zsh ${SCRIPT:t}\" to move it to the end.")
+  fi
+  if [[ -n $SIGUIENTE ]]; then SIGUIENTE+=$'\n'"$t"; else SIGUIENTE=$t; fi
+}
 
 if ya_aplicado; then
   if (( ESTADO_OK )); then
-    ESTADO='post-cuántico. La mejora de este script está aplicada.'
+    ESTADO=$(L 'post-cuántico. La mejora de este script está aplicada. No necesita cambios.' 'post-quantum. The improvement of this script is applied. It needs no changes.')
+    nota_sin_efecto
     exit 0
   fi
-  ESTADO='no post-cuántico. La marca de este script está en ~/.ssh/config, pero la línea no funciona.'
-  SIGUIENTE="Siguiente paso: ejecuta \"zsh ${SCRIPT:t} --deshacer\" y después \"zsh ${SCRIPT:t}\"."
+  ESTADO=$(L 'no post-cuántico. La marca de este script está en ~/.ssh/config, pero la línea no funciona.' 'not post-quantum. The mark of this script is in ~/.ssh/config, but the line does not work.')
+  SIGUIENTE=$(L "Siguiente paso: ejecuta \"zsh ${SCRIPT:t} --deshacer\" y después \"zsh ${SCRIPT:t}\"." "Next step: run \"zsh ${SCRIPT:t} --undo\" and then \"zsh ${SCRIPT:t}\".")
   exit 1
 fi
 
 if (( ESTADO_OK )); then
-  ESTADO='post-cuántico. No es necesario hacer cambios.'
+  ESTADO=$(L 'post-cuántico. No necesita cambios.' 'post-quantum. It needs no changes.')
+  nota_sin_efecto
   if [[ $modo == guiado && -t 0 ]]; then
     print
-    preguntar_si "¿Comprobar servidores?" && probar_servidores
+    preguntar_si "$(L '¿Comprobar servidores?' 'Check servers?')" && probar_servidores
   fi
   exit 0
 fi
 
 if [[ $modo == --comprobar ]]; then
   if (( POLITICA_RESTRICTIVA )); then
-    ESTADO="no post-cuántico. El Mac usa una lista cerrada de métodos ($POLITICA_NOMBRE)."
-    SIGUIENTE="Siguiente paso: consulta al administrador del Mac antes de aplicar la mejora."
+    ESTADO=$(L "no post-cuántico. El Mac usa una lista cerrada de métodos ($POLITICA_NOMBRE)." "not post-quantum. The Mac uses a closed list of methods ($POLITICA_NOMBRE).")
+    SIGUIENTE=$(L 'Siguiente paso: consulta al administrador del Mac antes de aplicar la mejora.' 'Next step: ask the Mac administrator before you apply the improvement.')
   else
-    ESTADO='no post-cuántico. Se puede mejorar.'
-    SIGUIENTE="Siguiente paso: ejecuta \"zsh ${SCRIPT:t}\". El script pide permiso antes de cambiar."
+    ESTADO=$(L 'no post-cuántico. Se puede mejorar.' 'not post-quantum. It can be improved.')
+    SIGUIENTE=$(L "Siguiente paso: ejecuta \"zsh ${SCRIPT:t}\". El script pide permiso antes de cambiar." "Next step: run \"zsh ${SCRIPT:t}\". The script asks before changing anything.")
   fi
   exit 1
 fi
@@ -902,6 +1237,6 @@ fi
 aplicar; rc=$?
 if (( rc == 0 )) && [[ -t 0 ]]; then
   print
-  preguntar_si "¿Comprobar servidores?" && probar_servidores
+  preguntar_si "$(L '¿Comprobar servidores?' 'Check servers?')" && probar_servidores
 fi
 exit $rc
