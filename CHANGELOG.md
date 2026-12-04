@@ -1,5 +1,12 @@
 # Cambios
 
+## 2.1.0 (2026-12-04)
+
+- `--servidores` muestra el máximo que admite cada servidor: intercambio de claves, clave del servidor y tipos de clave de usuario que acepta. Con eso dice qué hacer: aplicar la mejora, añadir un bloque `Host` o limitar el acceso al servidor.
+- Corrección de seguridad en `--servidores`. Hasta la versión 2.0.1, si el servidor estaba en tu lista de servidores conocidos y aceptaba tu clave, el script iniciaba sesión y ejecutaba `true`, aunque la salida decía que no se iniciaba sesión. Ahora cada comprobación es una conexión sin ningún método de autenticación: no se ofrece ninguna clave ni contraseña.
+- `--servidores` no lee ni cambia tu lista de servidores conocidos (`known_hosts`) y no pasa por otros servidores (`ProxyJump` o `ProxyCommand`).
+- Una sola conexión por servidor (antes, dos en algunos casos).
+
 ## 2.0.1 (2026-12-04)
 
 - Paso 3: avisa si una línea `KexAlgorithms` parece general pero ha quedado dentro de un bloque `Host` o `Match`. Pasa, por ejemplo, al añadir bloques `Host` encima de una línea general. ssh solo la usa para ese bloque. El resultado explica qué hacer.

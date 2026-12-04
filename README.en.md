@@ -45,7 +45,7 @@ You do not need to install anything else or use the administrator password.
 | `zsh ssh-postcuantico-mac.sh --check` | Checks the Mac and shows the history of changes made by the script. | No |
 | `zsh ssh-postcuantico-mac.sh` | Guided mode. If it can be improved, proposes the change and asks. | Only if you say yes |
 | `zsh ssh-postcuantico-mac.sh --undo` | Removes the lines that the script added. | Only if you say yes |
-| `zsh ssh-postcuantico-mac.sh --servers` | Checks which method your Mac agrees with the servers you type. | No |
+| `zsh ssh-postcuantico-mac.sh --servers` | Checks which method your Mac agrees with the servers you type and the maximum each one supports. | No |
 | `zsh ssh-postcuantico-mac.sh --servers servidores-ejemplo.txt` | The same, with a list of servers. | No |
 | `zsh ssh-postcuantico-mac.sh --updates` | Asks Apple whether there are pending macOS updates. | No |
 | `zsh ssh-postcuantico-mac.sh --help` | Explains each step and each result. | No |
@@ -98,9 +98,26 @@ GitHub   git@github.com
 NAS      192.168.1.11    22
 ```
 
-Only the method is agreed: no session starts and no password or key is sent. If you write only the name of a `Host` block of your `~/.ssh/config`, without a port, the script uses the port and settings of that block.
+If you write only the name of a `Host` block of your `~/.ssh/config`, without a port, the script uses the port and settings of that block.
 
-If a server agrees on a 256-bit curve (`curve25519-sha256` or `ecdh-sha2-nistp256`), the script also checks whether it supports P-384 or P-521 and tells you.
+For each server, the script shows the method it agrees with your Mac and the maximum that the server supports:
+
+- Key exchange: the best method that the server and your ssh support.
+- Server key: the best key type the server identifies itself with.
+- User keys: the best type of your keys that it accepts. It helps you choose the type of your next key. Some servers do not say it.
+
+If the server supports something better than what is used, the script says what to do. For example:
+
+```
+NAS1: curve25519-sha256 (not post-quantum).
+  Maximum that the server supports:
+    Key exchange: ecdh-sha2-nistp521 (temporary solution).
+    Server key: ssh-ed25519 (256-bit curve: the NSA asks to review it).
+    User keys: ecdsa-sha2-nistp521 (temporary solution).
+  To use ecdh-sha2-nistp521 with this server, add a Host block (see --help, "Per-server settings").
+```
+
+Each check is one connection without authentication: no session starts and no password or key is sent. The script does not read or change your list of known hosts (`known_hosts`) and does not go through other servers (`ProxyJump` or `ProxyCommand`).
 
 ## Per-server settings
 

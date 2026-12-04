@@ -45,7 +45,7 @@ No hace falta instalar nada más ni usar la contraseña de administrador.
 | `zsh ssh-postcuantico-mac.sh --comprobar` | Revisa el Mac y muestra el historial de cambios del script. | No |
 | `zsh ssh-postcuantico-mac.sh` | Modo guiado. Si se puede mejorar, propone el cambio y pide permiso. | Solo si respondes que sí |
 | `zsh ssh-postcuantico-mac.sh --deshacer` | Quita la línea que añadió el script. | Solo si respondes que sí |
-| `zsh ssh-postcuantico-mac.sh --servidores` | Comprueba qué método acuerda tu Mac con los servidores que escribas. | No |
+| `zsh ssh-postcuantico-mac.sh --servidores` | Comprueba qué método acuerda tu Mac con los servidores que escribas y el máximo que admite cada uno. | No |
 | `zsh ssh-postcuantico-mac.sh --servidores servidores-ejemplo.txt` | Igual, con una lista de servidores. | No |
 | `zsh ssh-postcuantico-mac.sh --actualizaciones` | Pregunta a Apple si hay actualizaciones de macOS pendientes. | No |
 | `zsh ssh-postcuantico-mac.sh --ayuda` | Explica cada paso y cada resultado. | No |
@@ -98,9 +98,26 @@ GitHub   git@github.com
 NAS      192.168.1.11    22
 ```
 
-Solo se acuerda el método: no se inicia sesión y no se envía ninguna contraseña ni clave. Si escribes solo el nombre de un bloque `Host` de tu `~/.ssh/config`, sin puerto, el script usa el puerto y los ajustes de ese bloque.
+Si escribes solo el nombre de un bloque `Host` de tu `~/.ssh/config`, sin puerto, el script usa el puerto y los ajustes de ese bloque.
 
-Si un servidor acuerda una curva de 256 bits (`curve25519-sha256` o `ecdh-sha2-nistp256`), el script comprueba además si admite P-384 o P-521 y te lo dice.
+Para cada servidor, el script muestra el método que acuerda con tu Mac y el máximo que admite el servidor:
+
+- Intercambio de claves: el mejor método que admiten el servidor y tu ssh.
+- Clave del servidor: el mejor tipo de clave con el que el servidor se identifica.
+- Claves de usuario: el mejor tipo de clave tuya que acepta. Sirve para elegir el tipo de tu próxima clave. Algunos servidores no lo indican.
+
+Si el servidor admite algo mejor que lo que se usa, el script dice qué hacer. Por ejemplo:
+
+```
+NAS1: curve25519-sha256 (no post-cuántico).
+  Máximo que admite el servidor:
+    Intercambio de claves: ecdh-sha2-nistp521 (solución temporal).
+    Clave del servidor: ssh-ed25519 (curva de 256 bits: la NSA pide revisarla).
+    Claves de usuario: ecdsa-sha2-nistp521 (solución temporal).
+  Para usar ecdh-sha2-nistp521 con este servidor, añade un bloque Host (ver --ayuda, "Ajustes por servidor").
+```
+
+Cada comprobación es una sola conexión sin autenticación: no se inicia sesión y no se envía ninguna contraseña ni clave. El script no lee ni cambia tu lista de servidores conocidos (`known_hosts`) y no pasa por otros servidores (`ProxyJump` o `ProxyCommand`).
 
 ## Ajustes por servidor
 

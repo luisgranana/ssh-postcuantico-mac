@@ -1,5 +1,5 @@
 #!/bin/zsh
-# ssh-postcuantico-mac.sh, versión 2.0.1
+# ssh-postcuantico-mac.sh, versión 2.1.0
 #
 # QUÉ HACE
 #   Revisa cómo protege tu Mac las conexiones SSH: las que usan, por ejemplo, git con
@@ -26,8 +26,9 @@
 #   zsh ssh-postcuantico-mac.sh --comprobar
 #       Solo lectura. Revisa el Mac y muestra el historial de cambios de este script.
 #   zsh ssh-postcuantico-mac.sh --servidores
-#       Comprueba qué método acuerda tu Mac con cada servidor que escribas.
-#       Pulsa Intro sin escribir nada para terminar. No cambia nada.
+#       Comprueba cada servidor que escribas: el método que acuerda con tu Mac y el
+#       máximo que admite (intercambio de claves, clave del servidor y tipos de clave de
+#       usuario que acepta). Pulsa Intro sin escribir nada para terminar. No cambia nada.
 #   zsh ssh-postcuantico-mac.sh --servidores lista.txt
 #       Igual, con una lista. Una línea por servidor: "nombre dirección [puerto]".
 #       Si escribes solo la dirección, la dirección aparece en el resultado.
@@ -99,8 +100,10 @@
 #   - La salida no muestra tu usuario, direcciones IP ni rutas personales. Sí muestra
 #     el nombre de los ficheros de tus claves públicas. Lo que escribes en --servidores
 #     queda en la pantalla: quita esas líneas antes de compartir la salida.
-#   - Al comprobar servidores, solo se acuerda el método. No se inicia sesión y no se
-#     envía ninguna contraseña ni clave.
+#   - Al comprobar servidores, el script hace una conexión sin autenticación: no se
+#     inicia sesión y no se envía ninguna contraseña ni clave. No lee ni cambia tu lista
+#     de servidores conocidos. No usa ProxyJump ni ProxyCommand: los servidores que los
+#     necesitan salen como "sin conexión".
 #   - Solo --servidores y --actualizaciones usan la red. El resto funciona sin Internet.
 #
 # LICENCIA
@@ -108,7 +111,7 @@
 #   Código y documentación: https://github.com/luisgranana/ssh-postcuantico-mac
 
 # ==== ENGLISH HELP ====
-# ssh-postcuantico-mac.sh, version 2.0.1
+# ssh-postcuantico-mac.sh, version 2.1.0
 #
 # WHAT IT DOES
 #   Checks how your Mac protects SSH connections: those used, for example, by git with
@@ -135,7 +138,8 @@
 #   zsh ssh-postcuantico-mac.sh --check
 #       Read only. Checks the Mac and shows the history of changes made by this script.
 #   zsh ssh-postcuantico-mac.sh --servers
-#       Checks which method your Mac agrees with each server you type.
+#       Checks each server you type: the method it agrees with your Mac and the maximum
+#       it supports (key exchange, server key and the user key types it accepts).
 #       Press Return without typing anything to finish. Changes nothing.
 #   zsh ssh-postcuantico-mac.sh --servers list.txt
 #       The same, with a list. One line per server: "name address [port]".
@@ -209,8 +213,10 @@
 #   - The output does not show your user name, IP addresses or personal paths. It does
 #     show the file names of your public keys. What you type in --servers stays on the
 #     screen: remove those lines before you share the output.
-#   - When checking servers, only the method is agreed. No session starts and no
-#     password or key is sent.
+#   - When checking servers, the script makes a connection without authentication: no
+#     session starts and no password or key is sent. It does not read or change your
+#     list of known hosts. It does not use ProxyJump or ProxyCommand: servers that need
+#     them show as "no connection".
 #   - Only --servers and --updates use the network. The rest works without Internet.
 #
 # LICENSE
@@ -232,7 +238,7 @@ emulate zsh
 setopt no_unset pipe_fail
 
 readonly SCRIPT=${0:A}
-readonly VERSION='2.0.1'
+readonly VERSION='2.1.0'
 
 # Marcas que deja en ~/.ssh/config (no cambiar: así se reconocen instalaciones anteriores)
 readonly MARCA='# ssh-postcuantico-mac: línea añadida por ssh-postcuantico-mac.sh (no borrar esta marca a mano)'
@@ -990,54 +996,121 @@ explicar_fallo() {
   esac
 }
 
-kex_negociado() {   # kex_negociado destino puerto [opciones ssh...] -> salida de ssh -v
-  local destino=$1 puerto=$2; shift 2
+# Una sola conexión, sin iniciar sesión:
+# - sin ningún método de autenticación (no se ofrece ninguna clave ni contraseña);
+# - sin leer ni escribir la lista de servidores conocidos (known_hosts);
+# - sin pasar por otros servidores (ProxyJump o ProxyCommand), donde sí habría que entrar;
+# - con -vv, para leer lo que admite el servidor (su propuesta KEXINIT y server-sig-algs).
+sondear() {   # sondear destino puerto -> salida de ssh -vv
+  local destino=$1 puerto=$2
   local -a opp=()
   [[ -n $puerto ]] && opp=(-p "$puerto")   # sin puerto: manda ~/.ssh/config (o el 22)
-  "${CLIENTES[1]}" -v $opp "$@" \
+  "${CLIENTES[1]}" -vv $opp \
       -o BatchMode=yes -o ConnectTimeout=5 -o ControlPath=none -o UpdateHostKeys=no \
       -o ClearAllForwardings=yes -o PermitLocalCommand=no \
+      -o PubkeyAuthentication=no -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no \
+      -o HostbasedAuthentication=no -o GSSAPIAuthentication=no -o IdentityAgent=none \
+      -o UserKnownHostsFile=/dev/null -o GlobalKnownHostsFile=/dev/null \
+      -o StrictHostKeyChecking=no -o CheckHostIP=no -o VerifyHostKeyDNS=no \
+      -o ProxyJump=none -o ProxyCommand=none \
       "$destino" true 2>&1 </dev/null | tr -d '\r'   # ssh puede terminar líneas con \r
 }
 
-probar_uno() {   # solo muestra el nombre elegido y el método acordado
-  local etiqueta=$1 destino=$2 puerto=$3 salida kex motivo alt
+# Orden de preferencia (de mejor a peor) para elegir el máximo que admite el servidor.
+readonly -a RANGO_KEX=(mlkem768x25519-sha256 sntrup761x25519-sha512 sntrup761x25519-sha512@openssh.com
+  mlkem1024nistp384-sha384 mlkem768nistp256-sha256 ecdh-sha2-nistp521 ecdh-sha2-nistp384
+  diffie-hellman-group18-sha512 diffie-hellman-group16-sha512 curve25519-sha256 curve25519-sha256@libssh.org
+  ecdh-sha2-nistp256 diffie-hellman-group-exchange-sha256 diffie-hellman-group14-sha256)
+readonly -a RANGO_FIRMA=(ssh-mldsa44-ed25519 ssh-mldsa87-p384 ecdsa-sha2-nistp521 ecdsa-sha2-nistp384
+  rsa-sha2-512 rsa-sha2-256 ssh-ed25519 ecdsa-sha2-nistp256 sk-ssh-ed25519@openssh.com
+  sk-ecdsa-sha2-nistp256@openssh.com ssh-rsa)
+
+mejor_de() {   # mejor_de "lista,del,servidor" "lista,admitida,por,el,cliente" rango... -> mejor común
+  local srv=",$1," cli=",$2," a; shift 2
+  for a in "$@"; do
+    [[ $srv == *,$a,* ]] || continue
+    [[ $cli == ,, || $cli == *,$a,* ]] && { print -r -- "$a"; return 0 }
+  done
+  return 1
+}
+
+nivel() {   # nivel kex|firma algoritmo -> texto entre paréntesis
+  case $2 in
+    mlkem*|sntrup*|ssh-mldsa*) L '(post-cuántico)' '(post-quantum)' ;;
+    ecdh-sha2-nistp384|ecdh-sha2-nistp521|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521|diffie-hellman-group16-sha512|diffie-hellman-group18-sha512)
+      L '(solución temporal)' '(temporary solution)' ;;
+    rsa-sha2-*|ssh-rsa) L '(RSA: solución temporal si la clave es de 3072 bits o más)' '(RSA: temporary solution if the key is 3072 bits or more)' ;;
+    curve25519*|ecdh-sha2-nistp256|ssh-ed25519|ecdsa-sha2-nistp256|sk-*) L '(curva de 256 bits: la NSA pide revisarla)' '(256-bit curve: the NSA asks to review it)' ;;
+    *) L '(la NSA pide revisarlo)' '(the NSA asks to review it)' ;;
+  esac
+}
+
+typeset -g CLI_KEX='' CLI_FIRMA=''
+probar_uno() {   # solo muestra el nombre elegido, nunca la dirección
+  local etiqueta=$1 destino=$2 puerto=$3 salida kex motivo srv_kex srv_hk srv_sig m_kex m_hk m_sig
   if [[ -z $destino || $destino == -* ]]; then di "$etiqueta: $(L 'dirección no válida.' 'address not valid.')"; N_INVALIDA+=1; return; fi
   if [[ -n $puerto && $puerto != <1-65535> ]]; then di "$etiqueta: $(L 'puerto no válido. Usa un número de 1 a 65535.' 'port not valid. Use a number from 1 to 65535.')"; N_INVALIDA+=1; return; fi
   if [[ -z $CLIENTE_PQ ]]; then
     if es_pq "${$(lista_kex "${CLIENTES[1]}")%%,*}"; then CLIENTE_PQ=si; else CLIENTE_PQ=no; fi
+    CLI_KEX=${(j:,:)${(f)"$("${CLIENTES[1]}" -Q kex 2>/dev/null)"}}
+    CLI_FIRMA=${(j:,:)${(f)"$("${CLIENTES[1]}" -Q key-sig 2>/dev/null || "${CLIENTES[1]}" -Q key 2>/dev/null)"}}
   fi
-  salida=$(kex_negociado "$destino" "$puerto")
+  salida=$(sondear "$destino" "$puerto")
   kex=$(print -r -- "$salida" | grep -m1 -e 'kex: algorithm:' | sed 's/.*kex: algorithm: //')
   [[ $kex == '(no match)' ]] && kex=''
+  # Propuesta del servidor: las líneas que siguen a "peer server KEXINIT proposal".
+  srv_kex=$(print -r -- "$salida" | sed -n -e '/peer server KEXINIT proposal/,/first_kex_follows/p' | sed -n -e 's/^debug2: KEX algorithms: //p' | head -1)
+  srv_hk=$(print -r -- "$salida" | sed -n -e '/peer server KEXINIT proposal/,/first_kex_follows/p' | sed -n -e 's/^debug2: host key algorithms: //p' | head -1)
+  srv_sig=$(print -r -- "$salida" | sed -n -e 's/.*server-sig-algs=<\([^>]*\)>.*/\1/p' | head -1)
+
   if [[ -z $kex ]]; then
     motivo=$(print -r -- "$salida" | grep -oE -e 'no matching key exchange method|Connection refused|Connection timed out|Operation timed out|No route to host|Could not resolve hostname|Connection closed|Connection reset' | head -1)
     di "$etiqueta: $(L 'sin conexión. Causa' 'no connection. Cause'): $(explicar_fallo "$motivo")."; N_FALLO+=1
     return
   fi
+
   if es_pq "$kex"; then
     di "$etiqueta: $kex ($(tipo $kex))."; N_PQ+=1
+  else
+    N_CLASICO+=1
+    es_curva256 "$kex" && N_CURVA256+=1
+    di "$etiqueta: $kex ($(tipo $kex))."
+  fi
+
+  # Máximo que admite el servidor (y también tu ssh).
+  if [[ -z $srv_kex ]]; then
+    d2 "  Máximo del servidor: no se puede saber con esta versión de ssh." "  Server maximum: it cannot be known with this ssh version."
     return
   fi
-  N_CLASICO+=1
-  if [[ $CLIENTE_PQ == no ]]; then
-    di "$etiqueta: $kex ($(tipo $kex)). $(L 'Tu Mac ofrece primero un método no post-cuántico. Aplica la mejora y comprueba otra vez.' 'Your Mac offers a method that is not post-quantum first. Apply the improvement and check again.')"
-    return
+  m_kex=$(mejor_de "$srv_kex" "$CLI_KEX" $RANGO_KEX) || m_kex=''
+  m_hk=$(mejor_de "${srv_hk:-}" "" $RANGO_FIRMA) || m_hk=''
+  m_sig=$(mejor_de "${srv_sig:-}" "" $RANGO_FIRMA) || m_sig=''
+  d2 "  Máximo que admite el servidor:" "  Maximum that the server supports:"
+  if [[ -n $m_kex ]]; then
+    di "    $(L 'Intercambio de claves' 'Key exchange'): $m_kex $(nivel kex $m_kex)."
+  else
+    di "    $(L 'Intercambio de claves: ninguno de los conocidos.' 'Key exchange: none of the known ones.')"
   fi
-  di "$etiqueta: $kex ($(tipo $kex)). $(L 'El servidor no admite métodos post-cuánticos.' 'The server does not support post-quantum methods.')"
-  if [[ $kex == ecdh-sha2-nistp(384|521) ]]; then
-    di "  $(L 'Curva P-384 o P-521: válida como solución temporal.' 'P-384 or P-521 curve: valid as a temporary solution.')"
+  [[ -n $m_hk ]] && di "    $(L 'Clave del servidor' 'Server key'): $m_hk $(nivel firma $m_hk)."
+  if [[ -n $m_sig ]]; then
+    di "    $(L 'Claves de usuario' 'User keys'): $m_sig $(nivel firma $m_sig)."
+  else
+    d2 "    Claves de usuario: el servidor no indica qué tipos acepta." "    User keys: the server does not say which types it accepts."
   fi
-  if es_curva256 "$kex"; then
-    N_CURVA256+=1
-    # Se comprueba de verdad si el servidor admite una curva mayor (P-521 o P-384).
-    alt=$(kex_negociado "$destino" "$puerto" -o KexAlgorithms=ecdh-sha2-nistp521,ecdh-sha2-nistp384 | grep -m1 -e 'kex: algorithm:' | sed 's/.*kex: algorithm: //')
-    [[ $alt == '(no match)' ]] && alt=
-    if [[ -n $alt ]]; then
-      di "  $(L "Curva de 256 bits: la NSA pide revisarla. El servidor admite $alt. Úsalo con un bloque Host (ver --ayuda, \"Ajustes por servidor\")." "256-bit curve: the NSA asks to review it. The server supports $alt. Use it with a Host block (see --help, \"Per-server settings\").")"
-    else
-      di "  $(L 'Curva de 256 bits: la NSA pide revisarla. El servidor no admite P-384 ni P-521. Limita su acceso a tu red local o a una VPN.' '256-bit curve: the NSA asks to review it. The server supports neither P-384 nor P-521. Limit its access to your local network or a VPN.')"
-    fi
+
+  # Qué hacer con el intercambio de claves.
+  if es_pq "$kex"; then
+    :
+  elif [[ -n $m_kex ]] && es_pq "$m_kex"; then
+    di "  $(L 'El servidor admite un método post-cuántico, pero tu Mac ofrece primero otro. Aplica la mejora y comprueba otra vez.' 'The server supports a post-quantum method, but your Mac offers another one first. Apply the improvement and check again.')"
+  elif [[ -n $m_kex && $m_kex != $kex && $m_kex == ecdh-sha2-nistp(384|521) ]]; then
+    di "  $(L "Para usar $m_kex con este servidor, añade un bloque Host (ver --ayuda, \"Ajustes por servidor\")." "To use $m_kex with this server, add a Host block (see --help, \"Per-server settings\").")"
+  elif [[ -n $m_kex && $m_kex != ecdh-sha2-nistp(384|521) ]] && ! es_pq "$m_kex"; then
+    d2 "  El servidor no admite métodos post-cuánticos ni P-384 o P-521. Limita su acceso a tu red local o a una VPN." \
+       "  The server supports neither post-quantum methods nor P-384 or P-521. Limit its access to your local network or a VPN."
+  fi
+  if [[ $m_sig == ssh-mldsa* && ",$CLI_FIRMA," != *,$m_sig,* ]]; then
+    d2 "  El servidor acepta claves post-cuánticas, pero tu ssh aún no puede crearlas." "  The server accepts post-quantum keys, but your ssh cannot create them yet."
   fi
 }
 
@@ -1048,14 +1121,15 @@ resumen_servidores() {
   total+="."
   di "Total: $total"
   (( N_CURVA256 )) && di "$(L "Con curva de 256 bits: $N_CURVA256." "With a 256-bit curve: $N_CURVA256.")"
-  d2 "Nota: con ProxyJump, el resultado es el del primer servidor de la cadena." "Note: with ProxyJump, the result is the one of the first server in the chain."
+  d2 "Nota: el script no pasa por otros servidores (ProxyJump o ProxyCommand). Los servidores que los necesitan salen como \"sin conexión\"." \
+     "Note: the script does not go through other servers (ProxyJump or ProxyCommand). Servers that need them show as \"no connection\"."
   [[ $modo == --servidores ]] && ESTADO=$total
   return 0
 }
 
 probar_servidores() {
   titulo "$(L Servidores Servers)"
-  d2 "Solo se acuerda el método. No se inicia sesión. No se envían claves." "Only the method is agreed. No session starts. No keys are sent."
+  d2 "Una conexión por servidor, sin autenticación. No se inicia sesión. No se envían claves." "One connection per server, without authentication. No session starts. No keys are sent."
   d2 "El resultado muestra el nombre, no la dirección." "The result shows the name, not the address."
   d2 "ATENCIÓN: lo que escribes queda en la pantalla. Quita las direcciones antes de compartir la salida." \
      "WARNING: what you type stays on the screen. Remove the addresses before you share the output."
@@ -1079,7 +1153,7 @@ probar_fichero() {   # una línea por servidor: "nombre dirección [puerto]" o s
   [[ -L $f ]] && error "$(L 'la lista es un enlace.' 'the list is a link.')" "$(L 'Usa el fichero original.' 'Use the original file.')"
   [[ -f $f && -r $f ]] || error "$(L "no se puede leer la lista (${f:t})." "the list cannot be read (${f:t}).")"
   titulo "$(L Servidores Servers) (${f:t})"
-  d2 "Solo se acuerda el método. No se inicia sesión. No se envían claves." "Only the method is agreed. No session starts. No keys are sent."
+  d2 "Una conexión por servidor, sin autenticación. No se inicia sesión. No se envían claves." "One connection per server, without authentication. No session starts. No keys are sent."
   local linea etiqueta destino puerto
   local -i n=0
   local -a campos
