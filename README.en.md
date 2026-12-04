@@ -45,7 +45,7 @@ You do not need to install anything else or use the administrator password.
 | `zsh ssh-postcuantico-mac.sh --check` | Checks the Mac and shows the history of changes made by the script. | No |
 | `zsh ssh-postcuantico-mac.sh` | Guided mode. If it can be improved, proposes the change and asks. | Only if you say yes |
 | `zsh ssh-postcuantico-mac.sh --undo` | Removes the lines that the script added. | Only if you say yes |
-| `zsh ssh-postcuantico-mac.sh --servers` | Checks which method your Mac agrees with the servers you type and the maximum each one supports. | No |
+| `zsh ssh-postcuantico-mac.sh --servers` | Checks the servers you type: method, keys and what to do. | No |
 | `zsh ssh-postcuantico-mac.sh --servers servidores-ejemplo.txt` | The same, with a list of servers. | No |
 | `zsh ssh-postcuantico-mac.sh --updates` | Asks Apple whether there are pending macOS updates. | No |
 | `zsh ssh-postcuantico-mac.sh --help` | Explains each step and each result. | No |
@@ -100,24 +100,25 @@ NAS      192.168.1.11    22
 
 If you write only the name of a `Host` block of your `~/.ssh/config`, without a port, the script uses the port and settings of that block.
 
-For each server, the script shows the method it agrees with your Mac and the maximum that the server supports:
-
-- Key exchange: the best method that the server and your ssh support.
-- Server key: the best key type the server identifies itself with.
-- User keys: the best type of your keys that it accepts. It helps you choose the type of your next key. Some servers do not say it.
-
-If the server supports something better than what is used, the script says what to do. For example:
+The result is a table, one row per server:
 
 ```
-NAS1: it can be improved on your Mac.
-  Method in use: curve25519-sha256. The server supports ecdh-sha2-nistp521 (temporary solution).
-  Next step: add a Host block for this server (see --help, "Per-server settings").
-  Keys: the server identifies itself with Ed25519 (the NSA asks to review it). It accepts your keys up to ECDSA P-521 (temporary solution).
+SERVER         STAT KEX                       HOST-KEY     AUTH-KEY     NOTE
+GitHub         OK   mlkem768x25519-sha256     RSA-3072+    ECDSA-P521   Replace your Ed25519 key with ECDSA-P384
+Azure-DevOps   WARN dh-group-exchange-sha256  RSA-3072+    RSA-3072+    Supports dh-group18-sha512; see --help
+Arch-AUR       OK   mlkem768x25519-sha256     MLDSA44+Ed   MLDSA44+Ed   Post-quantum keys: needs OpenSSH 10.6
+NAS1           WARN ecdh-sha2-nistp521        RSA-3072+    ECDSA-P521   Server maximum; depends on the manufacturer
 ```
 
-Each server has one of these statuses: "correct" (it uses a post-quantum method), "it can be improved on your Mac", "temporary solution" (it uses P-384, P-521 or a large Diffie-Hellman group, and supports nothing better), "review" (it supports nothing better than a 256-bit curve) or "no connection". At the end, the Result splits the next step by who does it: "You do it" and "It depends on the manufacturer or on who manages the server".
+- STAT: OK, post-quantum method. WARN, it can be improved or it is a temporary solution. FAIL, the server supports nothing better than a 256-bit curve. ERR, no connection.
+- KEX: the method your Mac agrees with the server.
+- HOST-KEY: the key the server identifies itself with. The server chooses it.
+- AUTH-KEY: the best type of your keys that the server accepts.
+- NOTE: what to do. If `~/.ssh/config` chooses a 256-bit key for that server and the server accepts something better, it says which key to create.
 
-Each check is one connection without authentication: no session starts and no password or key is sent. The script does not read or change your list of known hosts (`known_hosts`) and does not go through other servers (`ProxyJump` or `ProxyCommand`).
+At the end, the Result splits the next step by who does it: "You do it" and "It depends on the manufacturer or on who manages the server".
+
+Each check is one connection without authentication (and another one with `ssh-keyscan` if the server key is RSA, to know its size): no session starts and no password or key is sent. The script does not read or change your list of known hosts (`known_hosts`) and does not go through other servers (`ProxyJump` or `ProxyCommand`).
 
 ## Per-server settings
 

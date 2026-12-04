@@ -45,7 +45,7 @@ No hace falta instalar nada más ni usar la contraseña de administrador.
 | `zsh ssh-postcuantico-mac.sh --comprobar` | Revisa el Mac y muestra el historial de cambios del script. | No |
 | `zsh ssh-postcuantico-mac.sh` | Modo guiado. Si se puede mejorar, propone el cambio y pide permiso. | Solo si respondes que sí |
 | `zsh ssh-postcuantico-mac.sh --deshacer` | Quita la línea que añadió el script. | Solo si respondes que sí |
-| `zsh ssh-postcuantico-mac.sh --servidores` | Comprueba qué método acuerda tu Mac con los servidores que escribas y el máximo que admite cada uno. | No |
+| `zsh ssh-postcuantico-mac.sh --servidores` | Comprueba los servidores que escribas: método, claves y qué hacer. | No |
 | `zsh ssh-postcuantico-mac.sh --servidores servidores-ejemplo.txt` | Igual, con una lista de servidores. | No |
 | `zsh ssh-postcuantico-mac.sh --actualizaciones` | Pregunta a Apple si hay actualizaciones de macOS pendientes. | No |
 | `zsh ssh-postcuantico-mac.sh --ayuda` | Explica cada paso y cada resultado. | No |
@@ -100,24 +100,25 @@ NAS      192.168.1.11    22
 
 Si escribes solo el nombre de un bloque `Host` de tu `~/.ssh/config`, sin puerto, el script usa el puerto y los ajustes de ese bloque.
 
-Para cada servidor, el script muestra el método que acuerda con tu Mac y el máximo que admite el servidor:
-
-- Intercambio de claves: el mejor método que admiten el servidor y tu ssh.
-- Clave del servidor: el mejor tipo de clave con el que el servidor se identifica.
-- Claves de usuario: el mejor tipo de clave tuya que acepta. Sirve para elegir el tipo de tu próxima clave. Algunos servidores no lo indican.
-
-Si el servidor admite algo mejor que lo que se usa, el script dice qué hacer. Por ejemplo:
+El resultado es una tabla, una fila por servidor:
 
 ```
-NAS1: se puede mejorar en tu Mac.
-  Método en uso: curve25519-sha256. El servidor admite ecdh-sha2-nistp521 (solución temporal).
-  Siguiente paso: añade un bloque Host para este servidor (ver --ayuda, "Ajustes por servidor").
-  Claves: el servidor se identifica con Ed25519 (la NSA pide revisarla). Acepta tus claves hasta ECDSA P-521 (solución temporal).
+SERVIDOR       EST  KEX                       HOST-KEY     AUTH-KEY     NOTA
+GitHub         OK   mlkem768x25519-sha256     RSA-3072+    ECDSA-P521   Cambia tu clave Ed25519 por ECDSA-P384
+Azure-DevOps   WARN dh-group-exchange-sha256  RSA-3072+    RSA-3072+    Admite dh-group18-sha512; ver --ayuda
+Arch-AUR       OK   mlkem768x25519-sha256     MLDSA44+Ed   MLDSA44+Ed   Claves post-cuánticas: requiere OpenSSH 10.6
+NAS1           WARN ecdh-sha2-nistp521        RSA-3072+    ECDSA-P521   Máximo del servidor; depende del fabricante
 ```
 
-Cada servidor tiene uno de estos estados: "correcto" (usa un método post-cuántico), "se puede mejorar en tu Mac", "solución temporal" (usa P-384, P-521 o un grupo Diffie-Hellman grande, y no admite nada mejor), "revisar" (no admite nada mejor que una curva de 256 bits) o "sin conexión". Al final, el Resultado separa el siguiente paso según quién lo hace: "Lo haces tú" y "Depende del fabricante o de quien administra el servidor".
+- EST: OK, método post-cuántico. WARN, se puede mejorar o es una solución temporal. FAIL, el servidor no admite nada mejor que una curva de 256 bits. ERR, sin conexión.
+- KEX: el método que acuerda tu Mac con el servidor.
+- HOST-KEY: la clave con la que se identifica el servidor. La elige el servidor.
+- AUTH-KEY: el mejor tipo de clave tuya que acepta el servidor.
+- NOTA: qué hacer. Si `~/.ssh/config` elige una clave de 256 bits para ese servidor y el servidor acepta algo mejor, dice qué clave crear.
 
-Cada comprobación es una sola conexión sin autenticación: no se inicia sesión y no se envía ninguna contraseña ni clave. El script no lee ni cambia tu lista de servidores conocidos (`known_hosts`) y no pasa por otros servidores (`ProxyJump` o `ProxyCommand`).
+Al final, el Resultado separa el siguiente paso según quién lo hace: "Lo haces tú" y "Depende del fabricante o de quien administra el servidor".
+
+Cada comprobación es una conexión sin autenticación (y otra con `ssh-keyscan` si la clave del servidor es RSA, para saber su tamaño): no se inicia sesión y no se envía ninguna contraseña ni clave. El script no lee ni cambia tu lista de servidores conocidos (`known_hosts`) y no pasa por otros servidores (`ProxyJump` o `ProxyCommand`).
 
 ## Ajustes por servidor
 

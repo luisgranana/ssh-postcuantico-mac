@@ -1,5 +1,16 @@
 # Cambios
 
+## 2.4.0 (2026-12-04)
+
+- `--servidores` muestra una tabla, una fila por servidor: estado (OK, WARN, FAIL, ERR), método (KEX), clave del servidor (HOST-KEY), mejor tipo de clave tuya que acepta (AUTH-KEY) y una nota con qué hacer. Debajo, una leyenda de dos líneas y el Resultado con los siguientes pasos.
+- HOST-KEY indica el tamaño de las claves RSA del servidor (por ejemplo, RSA-3072+). Para saberlo, el script usa `ssh-keyscan`, sin autenticación.
+
+## 2.3.0 (2026-12-04)
+
+- `--servidores` separa la conexión de tu clave. Para cada servidor dice: "Conexión" (el método que acuerda con tu Mac), "Tu clave" (la clave que usa ssh con ese servidor, según `~/.ssh/config`) y "Clave del servidor" (la elige el servidor). Antes, un servidor con conexión post-cuántica salía como "correcto" aunque tu clave fuera Ed25519.
+- Si tu clave es de 256 bits y el servidor acepta algo mejor, propone el tipo de clave nueva y el comando para crearla. Si el servidor solo acepta claves de 256 bits, lo pone en "Depende del fabricante o de quien administra el servidor".
+- Si `~/.ssh/config` no elige ninguna clave para un servidor, el script lo dice y no lo cuenta como clave para cambiar.
+
 ## 2.2.0 (2026-12-04)
 
 - `--servidores`, salida más clara. Cada servidor tiene un estado y un siguiente paso: "correcto", "se puede mejorar en tu Mac", "solución temporal", "revisar" o "sin conexión".
