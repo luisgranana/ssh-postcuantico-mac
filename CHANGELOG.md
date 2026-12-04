@@ -1,5 +1,16 @@
 # Cambios
 
+## 2.2.0 (2026-12-04)
+
+- `--servidores`, salida más clara. Cada servidor tiene un estado y un siguiente paso: "correcto", "se puede mejorar en tu Mac", "solución temporal", "revisar" o "sin conexión".
+- El Resultado resume cuántos servidores hay en cada estado y separa el siguiente paso según quién lo hace: "Lo haces tú" (en tu Mac o en tu lista) y "Depende del fabricante o de quien administra el servidor". Cada paso nombra los servidores a los que afecta.
+- Las claves salen con nombres legibles (por ejemplo, "ECDSA P-521" en lugar de `ecdsa-sha2-nistp521`).
+
+## 2.1.1 (2026-12-04)
+
+- `--servidores`: si el máximo del servidor es un grupo Diffie-Hellman grande (`diffie-hellman-group16-sha512` o `group18-sha512`), propone un bloque `Host`, igual que con P-384 o P-521. Antes recomendaba limitar el acceso al servidor, un consejo que no sirve para servicios públicos como Azure DevOps.
+- El consejo de limitar el acceso a la red local o a una VPN solo sale cuando el servidor no admite nada mejor, y dice "si el servidor es tuyo".
+
 ## 2.1.0 (2026-12-04)
 
 - `--servidores` muestra el máximo que admite cada servidor: intercambio de claves, clave del servidor y tipos de clave de usuario que acepta. Con eso dice qué hacer: aplicar la mejora, añadir un bloque `Host` o limitar el acceso al servidor.

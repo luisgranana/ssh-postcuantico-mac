@@ -109,13 +109,13 @@ Para cada servidor, el script muestra el método que acuerda con tu Mac y el má
 Si el servidor admite algo mejor que lo que se usa, el script dice qué hacer. Por ejemplo:
 
 ```
-NAS1: curve25519-sha256 (no post-cuántico).
-  Máximo que admite el servidor:
-    Intercambio de claves: ecdh-sha2-nistp521 (solución temporal).
-    Clave del servidor: ssh-ed25519 (curva de 256 bits: la NSA pide revisarla).
-    Claves de usuario: ecdsa-sha2-nistp521 (solución temporal).
-  Para usar ecdh-sha2-nistp521 con este servidor, añade un bloque Host (ver --ayuda, "Ajustes por servidor").
+NAS1: se puede mejorar en tu Mac.
+  Método en uso: curve25519-sha256. El servidor admite ecdh-sha2-nistp521 (solución temporal).
+  Siguiente paso: añade un bloque Host para este servidor (ver --ayuda, "Ajustes por servidor").
+  Claves: el servidor se identifica con Ed25519 (la NSA pide revisarla). Acepta tus claves hasta ECDSA P-521 (solución temporal).
 ```
+
+Cada servidor tiene uno de estos estados: "correcto" (usa un método post-cuántico), "se puede mejorar en tu Mac", "solución temporal" (usa P-384, P-521 o un grupo Diffie-Hellman grande, y no admite nada mejor), "revisar" (no admite nada mejor que una curva de 256 bits) o "sin conexión". Al final, el Resultado separa el siguiente paso según quién lo hace: "Lo haces tú" y "Depende del fabricante o de quien administra el servidor".
 
 Cada comprobación es una sola conexión sin autenticación: no se inicia sesión y no se envía ninguna contraseña ni clave. El script no lee ni cambia tu lista de servidores conocidos (`known_hosts`) y no pasa por otros servidores (`ProxyJump` o `ProxyCommand`).
 

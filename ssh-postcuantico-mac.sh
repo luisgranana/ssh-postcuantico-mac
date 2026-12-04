@@ -1,5 +1,5 @@
 #!/bin/zsh
-# ssh-postcuantico-mac.sh, versión 2.1.0
+# ssh-postcuantico-mac.sh, versión 2.2.0
 #
 # QUÉ HACE
 #   Revisa cómo protege tu Mac las conexiones SSH: las que usan, por ejemplo, git con
@@ -111,7 +111,7 @@
 #   Código y documentación: https://github.com/luisgranana/ssh-postcuantico-mac
 
 # ==== ENGLISH HELP ====
-# ssh-postcuantico-mac.sh, version 2.1.0
+# ssh-postcuantico-mac.sh, version 2.2.0
 #
 # WHAT IT DOES
 #   Checks how your Mac protects SSH connections: those used, for example, by git with
@@ -238,7 +238,7 @@ emulate zsh
 setopt no_unset pipe_fail
 
 readonly SCRIPT=${0:A}
-readonly VERSION='2.1.0'
+readonly VERSION='2.2.0'
 
 # Marcas que deja en ~/.ssh/config (no cambiar: así se reconocen instalaciones anteriores)
 readonly MARCA='# ssh-postcuantico-mac: línea añadida por ssh-postcuantico-mac.sh (no borrar esta marca a mano)'
@@ -981,7 +981,9 @@ deshacer() {
 
 # ---------- servidores ----------
 
-typeset -gi N_PQ=0 N_CLASICO=0 N_FALLO=0 N_CURVA256=0 N_INVALIDA=0
+typeset -gi N_INVALIDA=0
+# Servidores por estado (solo el nombre que eligió el usuario)
+typeset -ga S_CORRECTO S_MAC_PQ S_MAC_HOST S_TEMPORAL S_REVISAR S_SIN_CONEXION
 typeset -g CLIENTE_PQ=''
 
 explicar_fallo() {
@@ -1045,9 +1047,33 @@ nivel() {   # nivel kex|firma algoritmo -> texto entre paréntesis
   esac
 }
 
+# Nombre legible de un tipo de clave (clave del servidor o claves de usuario)
+nombre_clave() {
+  case $1 in
+    ssh-mldsa44-ed25519) print -r -- 'ML-DSA-44 + Ed25519' ;;
+    ssh-mldsa87-p384)    print -r -- 'ML-DSA-87 + P-384' ;;
+    ecdsa-sha2-nistp521) print -r -- 'ECDSA P-521' ;;
+    ecdsa-sha2-nistp384) print -r -- 'ECDSA P-384' ;;
+    ecdsa-sha2-nistp256|sk-ecdsa-sha2-nistp256@openssh.com) print -r -- 'ECDSA P-256' ;;
+    ssh-ed25519|sk-ssh-ed25519@openssh.com) print -r -- 'Ed25519' ;;
+    rsa-sha2-*|ssh-rsa)  print -r -- 'RSA' ;;
+    *)                   print -r -- "$1" ;;
+  esac
+}
+nivel_clave() {   # nivel corto de un tipo de clave
+  case $1 in
+    ssh-mldsa*) L 'post-cuántica' 'post-quantum' ;;
+    ecdsa-sha2-nistp384|ecdsa-sha2-nistp521) L 'solución temporal' 'temporary solution' ;;
+    rsa-sha2-*|ssh-rsa) L 'solución temporal si es de 3072 bits o más' 'temporary solution if it is 3072 bits or more' ;;
+    *) L 'la NSA pide revisarla' 'the NSA asks to review it' ;;
+  esac
+}
+es_temporal_kex() { [[ $1 == (ecdh-sha2-nistp384|ecdh-sha2-nistp521|diffie-hellman-group16-sha512|diffie-hellman-group18-sha512) ]] }
+
 typeset -g CLI_KEX='' CLI_FIRMA=''
 probar_uno() {   # solo muestra el nombre elegido, nunca la dirección
   local etiqueta=$1 destino=$2 puerto=$3 salida kex motivo srv_kex srv_hk srv_sig m_kex m_hk m_sig
+  print
   if [[ -z $destino || $destino == -* ]]; then di "$etiqueta: $(L 'dirección no válida.' 'address not valid.')"; N_INVALIDA+=1; return; fi
   if [[ -n $puerto && $puerto != <1-65535> ]]; then di "$etiqueta: $(L 'puerto no válido. Usa un número de 1 a 65535.' 'port not valid. Use a number from 1 to 65535.')"; N_INVALIDA+=1; return; fi
   if [[ -z $CLIENTE_PQ ]]; then
@@ -1065,71 +1091,118 @@ probar_uno() {   # solo muestra el nombre elegido, nunca la dirección
 
   if [[ -z $kex ]]; then
     motivo=$(print -r -- "$salida" | grep -oE -e 'no matching key exchange method|Connection refused|Connection timed out|Operation timed out|No route to host|Could not resolve hostname|Connection closed|Connection reset' | head -1)
-    di "$etiqueta: $(L 'sin conexión. Causa' 'no connection. Cause'): $(explicar_fallo "$motivo")."; N_FALLO+=1
+    di "$etiqueta: $(L 'sin conexión.' 'no connection.')"
+    di "  $(L Causa Cause): $(explicar_fallo "$motivo")."
+    S_SIN_CONEXION+=("$etiqueta")
     return
   fi
+  m_kex=''; m_hk=''; m_sig=''
+  [[ -n $srv_kex ]] && { m_kex=$(mejor_de "$srv_kex" "$CLI_KEX" $RANGO_KEX) || m_kex='' }
+  [[ -n $srv_hk ]]  && { m_hk=$(mejor_de "$srv_hk" "" $RANGO_FIRMA) || m_hk='' }
+  [[ -n $srv_sig ]] && { m_sig=$(mejor_de "$srv_sig" "" $RANGO_FIRMA) || m_sig='' }
 
+  # Estado del servidor y siguiente paso: una sola conclusión por servidor.
+  local estado uso sig
   if es_pq "$kex"; then
-    di "$etiqueta: $kex ($(tipo $kex))."; N_PQ+=1
-  else
-    N_CLASICO+=1
-    es_curva256 "$kex" && N_CURVA256+=1
-    di "$etiqueta: $kex ($(tipo $kex))."
-  fi
-
-  # Máximo que admite el servidor (y también tu ssh).
-  if [[ -z $srv_kex ]]; then
-    d2 "  Máximo del servidor: no se puede saber con esta versión de ssh." "  Server maximum: it cannot be known with this ssh version."
-    return
-  fi
-  m_kex=$(mejor_de "$srv_kex" "$CLI_KEX" $RANGO_KEX) || m_kex=''
-  m_hk=$(mejor_de "${srv_hk:-}" "" $RANGO_FIRMA) || m_hk=''
-  m_sig=$(mejor_de "${srv_sig:-}" "" $RANGO_FIRMA) || m_sig=''
-  d2 "  Máximo que admite el servidor:" "  Maximum that the server supports:"
-  if [[ -n $m_kex ]]; then
-    di "    $(L 'Intercambio de claves' 'Key exchange'): $m_kex $(nivel kex $m_kex)."
-  else
-    di "    $(L 'Intercambio de claves: ninguno de los conocidos.' 'Key exchange: none of the known ones.')"
-  fi
-  [[ -n $m_hk ]] && di "    $(L 'Clave del servidor' 'Server key'): $m_hk $(nivel firma $m_hk)."
-  if [[ -n $m_sig ]]; then
-    di "    $(L 'Claves de usuario' 'User keys'): $m_sig $(nivel firma $m_sig)."
-  else
-    d2 "    Claves de usuario: el servidor no indica qué tipos acepta." "    User keys: the server does not say which types it accepts."
-  fi
-
-  # Qué hacer con el intercambio de claves.
-  if es_pq "$kex"; then
-    :
+    estado=$(L 'correcto.' 'correct.')
+    uso=$(L "Método en uso: $kex (post-cuántico)." "Method in use: $kex (post-quantum).")
+    sig=$(L 'Siguiente paso: ninguno.' 'Next step: none.')
+    S_CORRECTO+=("$etiqueta")
   elif [[ -n $m_kex ]] && es_pq "$m_kex"; then
-    di "  $(L 'El servidor admite un método post-cuántico, pero tu Mac ofrece primero otro. Aplica la mejora y comprueba otra vez.' 'The server supports a post-quantum method, but your Mac offers another one first. Apply the improvement and check again.')"
-  elif [[ -n $m_kex && $m_kex != $kex && $m_kex == ecdh-sha2-nistp(384|521) ]]; then
-    di "  $(L "Para usar $m_kex con este servidor, añade un bloque Host (ver --ayuda, \"Ajustes por servidor\")." "To use $m_kex with this server, add a Host block (see --help, \"Per-server settings\").")"
-  elif [[ -n $m_kex && $m_kex != ecdh-sha2-nistp(384|521) ]] && ! es_pq "$m_kex"; then
-    d2 "  El servidor no admite métodos post-cuánticos ni P-384 o P-521. Limita su acceso a tu red local o a una VPN." \
-       "  The server supports neither post-quantum methods nor P-384 or P-521. Limit its access to your local network or a VPN."
+    estado=$(L 'se puede mejorar en tu Mac.' 'it can be improved on your Mac.')
+    uso=$(L "Método en uso: $kex (no post-cuántico). El servidor admite $m_kex (post-cuántico)." "Method in use: $kex (not post-quantum). The server supports $m_kex (post-quantum).")
+    sig=$(L "Siguiente paso, en tu Mac: aplica la mejora (zsh ${SCRIPT:t}) y comprueba otra vez." "Next step, on your Mac: apply the improvement (zsh ${SCRIPT:t}) and check again.")
+    S_MAC_PQ+=("$etiqueta")
+  elif [[ -n $m_kex && $m_kex != $kex ]] && es_temporal_kex "$m_kex"; then
+    estado=$(L 'se puede mejorar en tu Mac.' 'it can be improved on your Mac.')
+    uso=$(L "Método en uso: $kex. El servidor admite $m_kex (solución temporal)." "Method in use: $kex. The server supports $m_kex (temporary solution).")
+    sig=$(L "Siguiente paso, en tu Mac: añade un bloque Host para este servidor (ver --ayuda, \"Ajustes por servidor\")." "Next step, on your Mac: add a Host block for this server (see --help, \"Per-server settings\").")
+    S_MAC_HOST+=("$etiqueta")
+  elif es_temporal_kex "$kex"; then
+    estado=$(L 'solución temporal.' 'temporary solution.')
+    uso=$(L "Método en uso: $kex. Es el mejor que admite el servidor." "Method in use: $kex. It is the best one that the server supports.")
+    sig=$(L 'Siguiente paso: en tu Mac, ninguno. En el servidor, depende del fabricante o de quien lo administra: necesita OpenSSH 9.0 o posterior.' 'Next step: on your Mac, none. On the server, it depends on the manufacturer or on who manages it: it needs OpenSSH 9.0 or later.')
+    S_TEMPORAL+=("$etiqueta")
+  else
+    estado=$(L 'revisar.' 'review.')
+    uso=$(L "Método en uso: $kex $(nivel kex $kex). El servidor no admite nada mejor." "Method in use: $kex $(nivel kex $kex). The server supports nothing better.")
+    sig=$(L 'Siguiente paso: en el servidor, depende del fabricante o de quien lo administra: necesita OpenSSH 9.0 o posterior. Mientras tanto, si el servidor es tuyo, limita su acceso a tu red local o a una VPN.' 'Next step: on the server, it depends on the manufacturer or on who manages it: it needs OpenSSH 9.0 or later. Until then, if the server is yours, limit its access to your local network or a VPN.')
+    S_REVISAR+=("$etiqueta")
   fi
+  di "$etiqueta: $estado"
+  di "  $uso"
+  [[ -z $srv_kex ]] && d2 "  No se puede saber el máximo del servidor con esta versión de ssh." "  The maximum of the server cannot be known with this ssh version."
+  di "  $sig"
+  # Claves: solo información (el siguiente paso de tus claves está en el paso 4 de --comprobar).
+  local claves=''
+  [[ -n $m_hk ]] && claves="$(L 'el servidor se identifica con' 'the server identifies itself with') $(nombre_clave $m_hk) ($(nivel_clave $m_hk))."
+  if [[ -n $m_sig ]]; then
+    claves+="${claves:+ }$(L "${${claves:+Acepta}:-acepta} tus claves hasta" "${${claves:+It accepts}:-it accepts} your keys up to") $(nombre_clave $m_sig) ($(nivel_clave $m_sig))."
+  elif [[ -n $srv_kex ]]; then
+    claves+="${claves:+ }$(L "${${claves:+No indica}:-no indica} qué tipos de clave tuya acepta." "${${claves:+It does not say}:-it does not say} which types of your keys it accepts.")"
+  fi
+  [[ -n $claves ]] && di "  $(L Claves Keys): $claves"
   if [[ $m_sig == ssh-mldsa* && ",$CLI_FIRMA," != *,$m_sig,* ]]; then
-    d2 "  El servidor acepta claves post-cuánticas, pero tu ssh aún no puede crearlas." "  The server accepts post-quantum keys, but your ssh cannot create them yet."
+    d2 "  Tu ssh aún no puede crear claves post-cuánticas. Necesita OpenSSH 10.6." "  Your ssh cannot create post-quantum keys yet. It needs OpenSSH 10.6."
   fi
 }
 
+lista_nombres() { print -r -- "${(j:, :)@}" }
+
 resumen_servidores() {
-  print
-  local total="$N_PQ $(L post-cuántico post-quantum), $N_CLASICO $(L 'no post-cuántico' 'not post-quantum'), $N_FALLO $(L 'sin conexión' 'no connection')"
-  (( N_INVALIDA )) && total+=", $N_INVALIDA $(L 'no válidos' 'not valid')"
-  total+="."
-  di "Total: $total"
-  (( N_CURVA256 )) && di "$(L "Con curva de 256 bits: $N_CURVA256." "With a 256-bit curve: $N_CURVA256.")"
-  d2 "Nota: el script no pasa por otros servidores (ProxyJump o ProxyCommand). Los servidores que los necesitan salen como \"sin conexión\"." \
-     "Note: the script does not go through other servers (ProxyJump or ProxyCommand). Servers that need them show as \"no connection\"."
-  [[ $modo == --servidores ]] && ESTADO=$total
+  local -i total=$(( ${#S_CORRECTO} + ${#S_MAC_PQ} + ${#S_MAC_HOST} + ${#S_TEMPORAL} + ${#S_REVISAR} + ${#S_SIN_CONEXION} + N_INVALIDA ))
+  local -a partes=() pasos=()
+  (( ${#S_CORRECTO} ))     && partes+=("$(L Correctos Correct): ${#S_CORRECTO}")
+  (( ${#S_MAC_PQ} + ${#S_MAC_HOST} )) && partes+=("$(L 'Se pueden mejorar en tu Mac' 'Can be improved on your Mac'): $(( ${#S_MAC_PQ} + ${#S_MAC_HOST} ))")
+  (( ${#S_TEMPORAL} ))     && partes+=("$(L 'Con solución temporal' 'With a temporary solution'): ${#S_TEMPORAL}")
+  (( ${#S_REVISAR} ))      && partes+=("$(L 'Para revisar' 'To review'): ${#S_REVISAR}")
+  (( ${#S_SIN_CONEXION} )) && partes+=("$(L 'Sin conexión' 'No connection'): ${#S_SIN_CONEXION}")
+  (( N_INVALIDA ))         && partes+=("$(L 'Líneas no válidas' 'Lines not valid'): $N_INVALIDA")
+  local resumen
+  if (( total == 1 )); then resumen=$(L "1 servidor" "1 server"); else resumen=$(L "$total servidores" "$total servers"); fi
+  (( ${#partes} )) && resumen+=". ${(j:. :)partes}"
+  resumen+="."
+  if [[ $modo != --servidores ]]; then   # con --servidores, el resumen va en el Resultado
+    print
+    di "$(L Resumen Summary): $resumen"
+  fi
+
+  # Siguientes pasos, separados por quién los hace.
+  local -a tu=() otros=()
+  (( ${#S_MAC_PQ} ))   && tu+=("$(L "Aplica la mejora (zsh ${SCRIPT:t}). Afecta a: $(lista_nombres $S_MAC_PQ)." "Apply the improvement (zsh ${SCRIPT:t}). It affects: $(lista_nombres $S_MAC_PQ).")")
+  (( ${#S_MAC_HOST} )) && tu+=("$(L "Añade un bloque Host para: $(lista_nombres $S_MAC_HOST) (ver --ayuda, \"Ajustes por servidor\")." "Add a Host block for: $(lista_nombres $S_MAC_HOST) (see --help, \"Per-server settings\").")")
+  (( ${#S_REVISAR} ))  && tu+=("$(L "Si son tuyos, limita su acceso a tu red local o a una VPN: $(lista_nombres $S_REVISAR)." "If they are yours, limit their access to your local network or a VPN: $(lista_nombres $S_REVISAR).")")
+  (( ${#S_SIN_CONEXION} )) && tu+=("$(L "Comprueba la dirección y el puerto de: $(lista_nombres $S_SIN_CONEXION). Si necesitan ProxyJump o ProxyCommand, el script no los puede comprobar." "Check the address and port of: $(lista_nombres $S_SIN_CONEXION). If they need ProxyJump or ProxyCommand, the script cannot check them.")")
+  (( N_INVALIDA ))     && tu+=("$(L 'Corrige las líneas no válidas de la lista.' 'Fix the lines of the list that are not valid.')")
+  local -a srv=($S_REVISAR $S_TEMPORAL)
+  (( ${#srv} )) && otros+=("$(L "Hace falta OpenSSH 9.0 o posterior (con métodos post-cuánticos) en: $(lista_nombres $srv). Cuando haya una actualización, instálala." "OpenSSH 9.0 or later (with post-quantum methods) is necessary on: $(lista_nombres $srv). When there is an update, install it.")")
+  local p
+  if (( ${#tu} )); then
+    pasos+=("$(L 'Lo haces tú:' 'You do it:')")
+    for p in $tu; do pasos+=("  - $p"); done
+  elif (( ${#otros} )); then
+    pasos+=("$(L 'Lo haces tú: nada.' 'You do it: nothing.')")
+  fi
+  if (( ${#otros} )); then
+    pasos+=("$(L 'Depende del fabricante o de quien administra el servidor:' 'It depends on the manufacturer or on who manages the server:')")
+    for p in $otros; do pasos+=("  - $p"); done
+  fi
+
+  if [[ $modo == --servidores ]]; then
+    ESTADO=$resumen
+    if (( ${#pasos} == 0 )); then
+      SIGUIENTE=$(L 'Siguiente paso: ninguno.' 'Next step: none.')
+    else
+      SIGUIENTE="$(L 'Siguiente paso' 'Next step'):"
+      for p in $pasos; do SIGUIENTE+=$'\n'"  $p"; done
+    fi
+  fi
   return 0
 }
 
 probar_servidores() {
   titulo "$(L Servidores Servers)"
-  d2 "Una conexión por servidor, sin autenticación. No se inicia sesión. No se envían claves." "One connection per server, without authentication. No session starts. No keys are sent."
+  d2 "El script se conecta a cada servidor sin autenticación. No inicia sesión y no envía claves." "The script connects to each server without authentication. It does not start a session and it sends no keys."
   d2 "El resultado muestra el nombre, no la dirección." "The result shows the name, not the address."
   d2 "ATENCIÓN: lo que escribes queda en la pantalla. Quita las direcciones antes de compartir la salida." \
      "WARNING: what you type stays on the screen. Remove the addresses before you share the output."
@@ -1153,7 +1226,7 @@ probar_fichero() {   # una línea por servidor: "nombre dirección [puerto]" o s
   [[ -L $f ]] && error "$(L 'la lista es un enlace.' 'the list is a link.')" "$(L 'Usa el fichero original.' 'Use the original file.')"
   [[ -f $f && -r $f ]] || error "$(L "no se puede leer la lista (${f:t})." "the list cannot be read (${f:t}).")"
   titulo "$(L Servidores Servers) (${f:t})"
-  d2 "Una conexión por servidor, sin autenticación. No se inicia sesión. No se envían claves." "One connection per server, without authentication. No session starts. No keys are sent."
+  d2 "El script se conecta a cada servidor sin autenticación. No inicia sesión y no envía claves." "The script connects to each server without authentication. It does not start a session and it sends no keys."
   local linea etiqueta destino puerto
   local -i n=0
   local -a campos
@@ -1167,7 +1240,7 @@ probar_fichero() {   # una línea por servidor: "nombre dirección [puerto]" o s
       1) etiqueta=${campos[1]}; destino=${campos[1]}; puerto='' ;;
       2) etiqueta=${campos[1]}; destino=${campos[2]}; puerto='' ;;
       3) etiqueta=${campos[1]}; destino=${campos[2]}; puerto=${campos[3]} ;;
-      *) di "$(L "Línea $n: formato no válido. Usa \"nombre dirección [puerto]\"." "Line $n: format not valid. Use \"name address [port]\".")"; N_INVALIDA+=1; continue ;;
+      *) print; di "$(L "Línea $n: formato no válido. Usa \"nombre dirección [puerto]\"." "Line $n: format not valid. Use \"name address [port]\".")"; N_INVALIDA+=1; continue ;;
     esac
     probar_uno "$etiqueta" "$destino" "$puerto"
   done < "$f"

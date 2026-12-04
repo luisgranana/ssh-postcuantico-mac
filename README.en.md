@@ -109,13 +109,13 @@ For each server, the script shows the method it agrees with your Mac and the max
 If the server supports something better than what is used, the script says what to do. For example:
 
 ```
-NAS1: curve25519-sha256 (not post-quantum).
-  Maximum that the server supports:
-    Key exchange: ecdh-sha2-nistp521 (temporary solution).
-    Server key: ssh-ed25519 (256-bit curve: the NSA asks to review it).
-    User keys: ecdsa-sha2-nistp521 (temporary solution).
-  To use ecdh-sha2-nistp521 with this server, add a Host block (see --help, "Per-server settings").
+NAS1: it can be improved on your Mac.
+  Method in use: curve25519-sha256. The server supports ecdh-sha2-nistp521 (temporary solution).
+  Next step: add a Host block for this server (see --help, "Per-server settings").
+  Keys: the server identifies itself with Ed25519 (the NSA asks to review it). It accepts your keys up to ECDSA P-521 (temporary solution).
 ```
+
+Each server has one of these statuses: "correct" (it uses a post-quantum method), "it can be improved on your Mac", "temporary solution" (it uses P-384, P-521 or a large Diffie-Hellman group, and supports nothing better), "review" (it supports nothing better than a 256-bit curve) or "no connection". At the end, the Result splits the next step by who does it: "You do it" and "It depends on the manufacturer or on who manages the server".
 
 Each check is one connection without authentication: no session starts and no password or key is sent. The script does not read or change your list of known hosts (`known_hosts`) and does not go through other servers (`ProxyJump` or `ProxyCommand`).
 
