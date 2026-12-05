@@ -252,7 +252,6 @@ readonly ALG_MLKEM='mlkem768x25519-sha256'
 readonly ALG_SNTRUP='sntrup761x25519-sha512'
 readonly ALG_SNTRUP_OLD='sntrup761x25519-sha512@openssh.com'
 readonly HOST_PRUEBA='comprobacion-postcuantico.invalid'   # nunca se conecta: solo para ssh -G
-readonly KEX_CURVA256='curve25519-sha256|curve25519-sha256@libssh.org|ecdh-sha2-nistp256'
 
 # ---------- idioma ----------
 
@@ -336,7 +335,6 @@ trap 'print; [[ -n $BAK_EN_CURSO ]] && rm -f -- "$BAK_EN_CURSO"; BAK_EN_CURSO=""
 
 es_pq() { [[ $1 == (mlkem|sntrup)* ]] }   # cualquier método post-cuántico (híbrido) de OpenSSH
 tipo()  { if es_pq "$1"; then L 'post-cuántico' 'post-quantum'; else L 'no post-cuántico' 'not post-quantum'; fi }
-es_curva256() { [[ $1 == ($~KEX_CURVA256) ]] }
 
 preguntar_si() {   # 0 si la respuesta empieza por s/S/y/Y
   local r
@@ -694,7 +692,7 @@ clasificar_pub() {   # clasificar_pub fichero.pub -> CL_DESC y CL_NIVEL (revisar
 paso_claves() {
   setopt local_options extended_glob
   titulo "4. $(L 'Claves SSH' 'SSH keys')"
-  local f t base bits desc nivel
+  local f desc nivel
   local -i n=0 revisar=0 experimental=0 pq_final=0
   "${CLIENTES[1]}" -Q key 2>/dev/null | grep -qx -e 'ssh-mldsa44-ed25519' && pq_final=1
   for f in "$DIR_SSH"/*.pub(N.); do
@@ -997,18 +995,6 @@ typeset -gi N_INVALIDA=0
 typeset -ga S_CORRECTO S_MAC_PQ S_MAC_HOST S_TEMPORAL S_REVISAR S_SIN_CONEXION K_CAMBIAR K_SERVIDOR
 typeset -g CLIENTE_PQ=''
 
-explicar_fallo() {
-  case $1 in
-    *no\ matching*)     L 'no hay ningún método en común con el servidor' 'there is no method in common with the server' ;;
-    *refused*)          L 'el servidor rechaza la conexión. Comprueba el puerto y que SSH está activo' 'the server refuses the connection. Check the port and that SSH is on' ;;
-    *timed\ out*)       L 'el servidor no responde. Comprueba la dirección' 'the server does not answer. Check the address' ;;
-    *No\ route*)        L 'el servidor no está en la red' 'the server is not on the network' ;;
-    *resolve*)          L 'el nombre no existe. Comprueba la dirección' 'the name does not exist. Check the address' ;;
-    *closed*|*reset*)   L 'el servidor cierra la conexión' 'the server closes the connection' ;;
-    *)                  L 'causa desconocida' 'unknown cause' ;;
-  esac
-}
-
 # Una sola conexión, sin iniciar sesión:
 # - sin ningún método de autenticación (no se ofrece ninguna clave ni contraseña);
 # - sin leer ni escribir la lista de servidores conocidos (known_hosts);
@@ -1045,17 +1031,6 @@ mejor_de() {   # mejor_de "lista,del,servidor" "lista,admitida,por,el,cliente" r
     [[ $cli == ,, || $cli == *,$a,* ]] && { print -r -- "$a"; return 0 }
   done
   return 1
-}
-
-nivel() {   # nivel kex|firma algoritmo -> texto entre paréntesis
-  case $2 in
-    mlkem*|sntrup*|ssh-mldsa*) L '(post-cuántico)' '(post-quantum)' ;;
-    ecdh-sha2-nistp384|ecdh-sha2-nistp521|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521|diffie-hellman-group16-sha512|diffie-hellman-group18-sha512)
-      L '(solución temporal)' '(temporary solution)' ;;
-    rsa-sha2-*|ssh-rsa) L '(RSA: solución temporal si la clave es de 3072 bits o más)' '(RSA: temporary solution if the key is 3072 bits or more)' ;;
-    curve25519*|ecdh-sha2-nistp256|ssh-ed25519|ecdsa-sha2-nistp256|sk-*) L '(curva de 256 bits: la NSA pide revisarla)' '(256-bit curve: the NSA asks to review it)' ;;
-    *) L '(la NSA pide revisarlo)' '(the NSA asks to review it)' ;;
-  esac
 }
 
 # Nombres cortos para la tabla
@@ -1363,7 +1338,7 @@ probar_fichero() {   # una línea por servidor: "nombre dirección [puerto]" o s
 consultar_actualizaciones() {
   setopt local_options extended_glob
   local su=/usr/sbin/softwareupdate salida linea nombre_act version reinicio
-  local -i i=0 rc=0 n=0
+  local -i i=0 n=0
   titulo "$(L 'Actualizaciones de macOS' 'macOS updates')"
   [[ -x $su ]] || error "$(L 'no hay softwareupdate en este Mac.' 'there is no softwareupdate on this Mac.')"
   d2 "Consulta a Apple. Puede tardar hasta 90 segundos. No instala nada." "It asks Apple. It can take up to 90 seconds. It installs nothing."
@@ -1379,7 +1354,7 @@ consultar_actualizaciones() {
     fi
     sleep 0.5
   done
-  wait $SU_PID; rc=$?; SU_PID=''
+  wait $SU_PID; SU_PID=''
 
   if grep -qi -e 'No new software available' -- "$salida"; then
     d2 "No hay actualizaciones pendientes." "There are no pending updates."
