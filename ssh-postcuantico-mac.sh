@@ -1,5 +1,5 @@
 #!/bin/zsh
-# ssh-postcuantico-mac.sh, versión 2.4.1
+# ssh-postcuantico-mac.sh, versión 2.4.2
 #
 # QUÉ HACE
 #   Revisa cómo protege tu Mac las conexiones SSH: las que usan, por ejemplo, git con
@@ -112,7 +112,7 @@
 #   Código y documentación: https://github.com/luisgranana/ssh-postcuantico-mac
 
 # ==== ENGLISH HELP ====
-# ssh-postcuantico-mac.sh, version 2.4.1
+# ssh-postcuantico-mac.sh, version 2.4.2
 #
 # WHAT IT DOES
 #   Checks how your Mac protects SSH connections: those used, for example, by git with
@@ -240,7 +240,7 @@ emulate zsh
 setopt no_unset pipe_fail
 
 readonly SCRIPT=${0:A}
-readonly VERSION='2.4.1'
+readonly VERSION='2.4.2'
 
 # Marcas que deja en ~/.ssh/config (no cambiar: así se reconocen instalaciones anteriores)
 readonly MARCA='# ssh-postcuantico-mac: línea añadida por ssh-postcuantico-mac.sh (no borrar esta marca a mano)'

@@ -1,5 +1,10 @@
 # Cambios
 
+## 2.4.2 (2026-12-05)
+
+- Corrección: si antes no había `~/.ssh/config` y la verificación después del cambio fallaba, el script podía decir que había restaurado el estado anterior aunque no pudiera borrar el fichero nuevo. Además borraba el registro de la copia. Ahora informa del error y conserva el registro.
+- Limpieza interna: menos código sin usar y menos llamadas repetidas a `ssh`. La salida no cambia.
+
 ## 2.4.1 (2026-12-04)
 
 - `--servidores`: si no se puede medir el tamaño de una clave RSA del servidor, sale `RSA-?` en lugar de `RSA`.
