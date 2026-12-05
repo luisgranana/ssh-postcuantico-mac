@@ -933,9 +933,9 @@ aplicar() {
     if (( existia )); then
       escribir_atomico "$CFG" "$bak" && rm -f -- "$bak"
     else
-      rm -f -- "$CFG" "$bak"
+      rm -f -- "$CFG" && rm -f -- "$bak"   # el registro solo se borra si se borró el fichero
     fi
-    if (( existia )) && cmp -s -- "$CFG" "$nuevo"; then
+    if { (( existia )) && cmp -s -- "$CFG" "$nuevo" } || { (( ! existia )) && [[ -e $CFG ]] }; then
       ESTADO=$(L 'error. La verificación falló y no se pudo restaurar ~/.ssh/config.' 'error. The verification failed and ~/.ssh/config could not be restored.')
       QUE_CAMBIO=$(L 'líneas añadidas (sin verificar).' 'lines added (not verified).')
       SIGUIENTE="$(L 'Revisa ~/.ssh/config. Copia del estado anterior' 'Check ~/.ssh/config. Copy of the previous state'): ~/.ssh/${bak:t}"
