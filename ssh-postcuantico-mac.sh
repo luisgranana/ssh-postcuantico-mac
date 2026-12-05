@@ -1432,20 +1432,19 @@ paso_claves
 
 # Aviso: líneas por servidor que no tienen efecto (por ejemplo, con la línea de una
 # versión anterior al principio del fichero).
+anadir_siguiente() { SIGUIENTE+=${SIGUIENTE:+$'\n'}$1 }   # una línea más en "Siguiente paso"
 nota_sin_efecto() {
   if [[ -n $LINEA_DUDA ]] && ya_aplicado; then
-    local d=$(L "Revisa la línea $LINEA_DUDA de ~/.ssh/config (paso 3): está dentro de un bloque Host o Match. Si la querías para todas las conexiones, ya no hace falta: la línea de este script lo cubre. Puedes quitarla." "Check line $LINEA_DUDA of ~/.ssh/config (step 3): it is inside a Host or Match block. If you meant it for all connections, it is no longer necessary: the line of this script covers that. You can remove it.")
-    if [[ -n $SIGUIENTE ]]; then SIGUIENTE+=$'\n'"$d"; else SIGUIENTE=$d; fi
+    anadir_siguiente "$(L "Revisa la línea $LINEA_DUDA de ~/.ssh/config (paso 3): está dentro de un bloque Host o Match. Si la querías para todas las conexiones, ya no hace falta: la línea de este script lo cubre. Puedes quitarla." "Check line $LINEA_DUDA of ~/.ssh/config (step 3): it is inside a Host or Match block. If you meant it for all connections, it is no longer necessary: the line of this script covers that. You can remove it.")"
   elif [[ -n $LINEA_DUDA ]]; then
-    local d=$(L "Revisa la línea $LINEA_DUDA de ~/.ssh/config (paso 3): está dentro de un bloque Host o Match. Si debe valer para todas las conexiones, quítala y ejecuta \"zsh ${SCRIPT:t}\": el script añade la línea general al final, dentro de Match all." "Check line $LINEA_DUDA of ~/.ssh/config (step 3): it is inside a Host or Match block. If it must apply to all connections, remove it and run \"zsh ${SCRIPT:t}\": the script adds the general line at the end, inside Match all.")
-    if [[ -n $SIGUIENTE ]]; then SIGUIENTE+=$'\n'"$d"; else SIGUIENTE=$d; fi
+    anadir_siguiente "$(L "Revisa la línea $LINEA_DUDA de ~/.ssh/config (paso 3): está dentro de un bloque Host o Match. Si debe valer para todas las conexiones, quítala y ejecuta \"zsh ${SCRIPT:t}\": el script añade la línea general al final, dentro de Match all." "Check line $LINEA_DUDA of ~/.ssh/config (step 3): it is inside a Host or Match block. If it must apply to all connections, remove it and run \"zsh ${SCRIPT:t}\": the script adds the general line at the end, inside Match all.")"
   fi
   (( HAY_SIN_EFECTO )) || return 0
   local t=$(L 'Hay líneas KexAlgorithms por servidor sin efecto: una línea general anterior manda (paso 3).' 'There are per-server KexAlgorithms lines with no effect: an earlier general line wins (step 3).')
   if ya_aplicado; then
     t+=$'\n'$(L "Si esa línea general es de este script (versión anterior a 2.0), ejecuta \"zsh ${SCRIPT:t} --deshacer\" y después \"zsh ${SCRIPT:t}\" para moverla al final." "If that general line is from this script (version before 2.0), run \"zsh ${SCRIPT:t} --undo\" and then \"zsh ${SCRIPT:t}\" to move it to the end.")
   fi
-  if [[ -n $SIGUIENTE ]]; then SIGUIENTE+=$'\n'"$t"; else SIGUIENTE=$t; fi
+  anadir_siguiente "$t"
 }
 
 if ya_aplicado; then
