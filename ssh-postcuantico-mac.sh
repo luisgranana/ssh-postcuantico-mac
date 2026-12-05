@@ -368,10 +368,10 @@ readonly CFG="$DIR_SSH/config"
 # de Apple y los de Homebrew y MacPorts aunque no estén en el PATH.
 typeset -aU CLIENTES=()
 typeset -g SSH_POR_DEFECTO=''
-{ typeset p
+{ typeset p def=$(whence -p ssh 2>/dev/null)
   for p in ${(f)"$(whence -ap ssh 2>/dev/null)"} /usr/bin/ssh /opt/homebrew/bin/ssh /usr/local/bin/ssh /opt/local/bin/ssh; do
     [[ -n $p && -f $p && -x $p ]] || continue
-    [[ -z $SSH_POR_DEFECTO ]] && [[ $p == ${$(whence -p ssh 2>/dev/null)} ]] && SSH_POR_DEFECTO=${p:A}
+    [[ -z $SSH_POR_DEFECTO ]] && [[ $p == $def ]] && SSH_POR_DEFECTO=${p:A}
     CLIENTES+=("${p:A}")
   done
 }
@@ -466,7 +466,7 @@ analizar_kex() {
       KX_N+=($i); KX_TXT+=("$t"); KX_GLOBAL+=($global); KX_BLOQUE+=("$cab_txt")
       if (( ! global && con_sangria )) && [[ $linea == $t ]]; then KX_DUDA+=($n_cab); else KX_DUDA+=(0); fi
       if es_marca "$ant1" || { [[ ${(L)${ant1##[[:space:]]#}} == 'match all' ]] && es_marca "$ant2" }; then KX_ORIGEN+=(script); else KX_ORIGEN+=(manual); fi
-      if (( primer_global )); then KX_EFECTO+=($primer_global); else KX_EFECTO+=(0); fi
+      KX_EFECTO+=($primer_global)
       (( global && ! primer_global )) && primer_global=$i
     fi
     [[ -n $t && $t != \#* && $linea != $t ]] && con_sangria=1
@@ -646,8 +646,7 @@ paso_origen() {
   local apple=/usr/bin/ssh real rec sin
   (( ${CLIENTES[(Ie)$apple]} )) && [[ -r /etc/ssh/ssh_config ]] || return 0
   real=$(lista_kex "$apple") || real=''
-  if [[ -f $CFG ]]; then rec=$(efectivo_con "$CFG" "$apple") || rec=''
-  else rec=$(efectivo_con /dev/null "$apple") || rec=''; fi
+  rec=$(efectivo_con "$CFG" "$apple") || rec=''   # sin ~/.ssh/config, igual que con /dev/null
   sin=$(efectivo_con /dev/null "$apple") || sin=''
   if [[ -z $real || $real != $rec || -z $sin ]]; then
     d2 "No se puede verificar el origen del orden." "The origin of the order cannot be verified."
@@ -668,7 +667,7 @@ typeset -g CL_DESC='' CL_NIVEL=''
 clasificar_pub() {   # clasificar_pub fichero.pub -> CL_DESC y CL_NIVEL (revisar|debil|temporal|pq|experimental|otro)
   local f=$1 t='' base bits
   [[ -f $f && -r $f ]] || return 1
-  read -r t _ < "$f" 2>/dev/null || [[ -n $t ]] || return 1
+  read -r t _ < "$f" 2>/dev/null   # falla sin \n final, pero t ya tiene el tipo
   [[ -n $t ]] || return 1
   base=${t%-cert-v01@openssh.com}
   case $base in
@@ -751,8 +750,7 @@ paso_historial() {
 
   local fiable=0 actual_real actual_rec
   actual_real=$(lista_kex "${CLIENTES[1]}") || actual_real=''
-  if [[ -f $CFG ]]; then actual_rec=$(efectivo_con "$CFG") || actual_rec=''
-  else actual_rec=$(efectivo_con /dev/null) || actual_rec=''; fi
+  actual_rec=$(efectivo_con "$CFG") || actual_rec=''
   [[ -n $actual_real && $actual_real == $actual_rec ]] && fiable=1
 
   local i antes despues fecha nombre otras ef_a ef_d que_paso lin
@@ -1093,8 +1091,7 @@ bits_rsa_servidor() {   # bits_rsa_servidor destino puerto -> bits o nada
   [[ -x $kscan ]] || kscan=$(whence -p ssh-keyscan 2>/dev/null) || return 0
   local -a opp=()
   [[ -n $puerto ]] && opp=(-p "$puerto")
-  host=$("${CLIENTES[1]}" -G $opp "$destino" 2>/dev/null | awk 'tolower($1)=="hostname"{print $2; exit}')
-  port=$("${CLIENTES[1]}" -G $opp "$destino" 2>/dev/null | awk 'tolower($1)=="port"{print $2; exit}')
+  read -r host port <<< "$("${CLIENTES[1]}" -G $opp "$destino" 2>/dev/null | awk 'tolower($1)=="hostname"{h=$2} tolower($1)=="port"{p=$2} END{print h, p}')"
   [[ -n $host && $port == <1-65535> ]] || return 0
   "$kscan" -T 5 -t rsa -p "$port" -- "$host" 2>/dev/null | ssh-keygen -l -f - 2>/dev/null | awk 'NR==1{print $1}'
 }
@@ -1125,8 +1122,9 @@ probar_uno() {   # solo muestra el nombre elegido, nunca la dirección
   kex=$(print -r -- "$salida" | grep -m1 -e 'kex: algorithm:' | sed 's/.*kex: algorithm: //')
   [[ $kex == '(no match)' ]] && kex=''
   # Propuesta del servidor: las líneas que siguen a "peer server KEXINIT proposal".
-  srv_kex=$(print -r -- "$salida" | sed -n -e '/peer server KEXINIT proposal/,/first_kex_follows/p' | sed -n -e 's/^debug2: KEX algorithms: //p' | head -1)
-  srv_hk=$(print -r -- "$salida" | sed -n -e '/peer server KEXINIT proposal/,/first_kex_follows/p' | sed -n -e 's/^debug2: host key algorithms: //p' | head -1)
+  local kexinit=$(print -r -- "$salida" | sed -n -e '/peer server KEXINIT proposal/,/first_kex_follows/p')
+  srv_kex=$(print -r -- "$kexinit" | sed -n -e 's/^debug2: KEX algorithms: //p' | head -1)
+  srv_hk=$(print -r -- "$kexinit" | sed -n -e 's/^debug2: host key algorithms: //p' | head -1)
   srv_sig=$(print -r -- "$salida" | sed -n -e 's/.*server-sig-algs=<\([^>]*\)>.*/\1/p' | head -1)
 
   if [[ -z $kex ]]; then
@@ -1226,7 +1224,8 @@ resumen_servidores() {
   local -i total=$(( ${#S_CORRECTO} + ${#S_MAC_PQ} + ${#S_MAC_HOST} + ${#S_TEMPORAL} + ${#S_REVISAR} + ${#S_SIN_CONEXION} + N_INVALIDA ))
   local -a partes=() pasos=()
   (( ${#S_CORRECTO} ))     && partes+=("OK: ${#S_CORRECTO}")
-  (( ${#S_MAC_PQ} + ${#S_MAC_HOST} + ${#S_TEMPORAL} )) && partes+=("WARN: $(( ${#S_MAC_PQ} + ${#S_MAC_HOST} + ${#S_TEMPORAL} ))")
+  local -i warn=$(( ${#S_MAC_PQ} + ${#S_MAC_HOST} + ${#S_TEMPORAL} ))
+  (( warn ))               && partes+=("WARN: $warn")
   (( ${#S_REVISAR} ))      && partes+=("FAIL: ${#S_REVISAR}")
   (( ${#S_SIN_CONEXION} + N_INVALIDA )) && partes+=("ERR: $(( ${#S_SIN_CONEXION} + N_INVALIDA ))")
   (( ${#K_CAMBIAR} ))      && partes+=("$(L 'Claves para cambiar' 'Keys to replace'): ${#K_CAMBIAR}")
