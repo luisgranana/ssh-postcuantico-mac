@@ -793,12 +793,13 @@ paso_historial() {
 # ---------- aplicar la mejora ----------
 
 construir_linea() {
-  local bin todos_mlkem=1 todos_sn=1 todos_sn_old=1 adm
+  local bin todos_mlkem=1 todos_sn=1 todos_sn_old=1
+  local -a adm
   for bin in $CLIENTES; do
-    adm=$(pq_admitidos "$bin")
-    print -r -- "$adm" | grep -qx -e "$ALG_MLKEM"       || todos_mlkem=0
-    print -r -- "$adm" | grep -qx -e "$ALG_SNTRUP"      || todos_sn=0
-    print -r -- "$adm" | grep -qxF -e "$ALG_SNTRUP_OLD" || todos_sn_old=0
+    adm=(${(f)"$(pq_admitidos "$bin")"})
+    (( ${adm[(Ie)$ALG_MLKEM]} ))      || todos_mlkem=0
+    (( ${adm[(Ie)$ALG_SNTRUP]} ))     || todos_sn=0
+    (( ${adm[(Ie)$ALG_SNTRUP_OLD]} )) || todos_sn_old=0
   done
   local -a algs=()
   (( todos_mlkem )) && algs+=("$ALG_MLKEM")
@@ -991,7 +992,6 @@ deshacer() {
 typeset -gi N_INVALIDA=0
 # Servidores por estado (solo el nombre que eligió el usuario)
 typeset -ga S_CORRECTO S_MAC_PQ S_MAC_HOST S_TEMPORAL S_REVISAR S_SIN_CONEXION K_CAMBIAR K_SERVIDOR
-typeset -g CLIENTE_PQ=''
 
 # Una sola conexión, sin iniciar sesión:
 # - sin ningún método de autenticación (no se ofrece ninguna clave ni contraseña);
@@ -1057,14 +1057,6 @@ corto_kex() {
     *) print -r -- "$1" ;;
   esac
 }
-nivel_firma() {   # pq | temporal | rsa | revisar
-  case $1 in
-    ssh-mldsa*) print pq ;;
-    ecdsa-sha2-nistp384|ecdsa-sha2-nistp521) print temporal ;;
-    rsa-sha2-*|ssh-rsa) print rsa ;;
-    *) print revisar ;;
-  esac
-}
 es_temporal_kex() { [[ $1 == (ecdh-sha2-nistp384|ecdh-sha2-nistp521|diffie-hellman-group16-sha512|diffie-hellman-group18-sha512) ]] }
 
 # Claves que usa ssh con un servidor: las IdentityFile de "ssh -G" que existen en el Mac.
@@ -1113,8 +1105,7 @@ probar_uno() {   # solo muestra el nombre elegido, nunca la dirección
   local -a notas=()
   if [[ -z $destino || $destino == -* ]]; then fila "$etiqueta" ERR - - - "$(L 'Dirección no válida' 'Address not valid')"; N_INVALIDA+=1; return; fi
   if [[ -n $puerto && $puerto != <1-65535> ]]; then fila "$etiqueta" ERR - - - "$(L 'Puerto no válido (1-65535)' 'Port not valid (1-65535)')"; N_INVALIDA+=1; return; fi
-  if [[ -z $CLIENTE_PQ ]]; then
-    if es_pq "${$(lista_kex "${CLIENTES[1]}")%%,*}"; then CLIENTE_PQ=si; else CLIENTE_PQ=no; fi
+  if [[ -z $CLI_KEX ]]; then   # una vez por ejecución
     CLI_KEX=${(j:,:)${(f)"$("${CLIENTES[1]}" -Q kex 2>/dev/null)"}}
     CLI_FIRMA=${(j:,:)${(f)"$("${CLIENTES[1]}" -Q key-sig 2>/dev/null || "${CLIENTES[1]}" -Q key 2>/dev/null)"}}
   fi
@@ -1168,7 +1159,8 @@ probar_uno() {   # solo muestra el nombre elegido, nunca la dirección
     esac
   done
   if [[ $peor == cambiar ]] && (( ! CLAVES_DEFECTO )); then
-    if [[ -n $m_sig && $(nivel_firma $m_sig) == revisar ]]; then
+    # Firmas que no son post-cuánticas, P-384/P-521 ni RSA: solo quedan curvas de 256 bits.
+    if [[ -n $m_sig && $m_sig != (ssh-mldsa*|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521|rsa-sha2-*|ssh-rsa) ]]; then
       notas+=("$(L 'Solo acepta claves de 256 bits' 'Only accepts 256-bit keys')"); K_SERVIDOR+=("$etiqueta")
     else
       local nueva='ECDSA-P384'
