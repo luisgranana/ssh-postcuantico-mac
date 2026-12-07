@@ -47,46 +47,56 @@ No hace falta instalar nada más ni usar la contraseña de administrador.
 | `zsh ssh-postcuantico-mac.sh --deshacer` | Quita la línea que añadió el script. | Solo si respondes que sí |
 | `zsh ssh-postcuantico-mac.sh --servidores` | Comprueba los servidores que escribas: método, claves y qué hacer. | No |
 | `zsh ssh-postcuantico-mac.sh --servidores servidores-ejemplo.txt` | Igual, con una lista de servidores. | No |
+| `zsh ssh-postcuantico-mac.sh --claves` | Para cada servidor de tu `~/.ssh/config`: qué clave usa y, si hay que cambiarla, qué tipo acepta el servidor. | No |
 | `zsh ssh-postcuantico-mac.sh --actualizaciones` | Pregunta a Apple si hay actualizaciones de macOS pendientes. | No |
 | `zsh ssh-postcuantico-mac.sh --ayuda` | Explica cada paso y cada resultado. | No |
 
 Empieza por `--comprobar`.
 
-El script usa el idioma de macOS (Ajustes del Sistema > General > Idioma y región). Para elegir otro, añade `--lang es` o `--lang en` al principio: `zsh ssh-postcuantico-mac.sh --lang en --check`. Las opciones en inglés (`--check`, `--servers`, `--undo`, `--updates`, `--help`) también funcionan.
+En Terminal, el estado sale en color: OK en verde, WARN en amarillo, FAIL y ERR en rojo. El texto dice lo mismo sin color. Para quitar los colores: `NO_COLOR=1 zsh ssh-postcuantico-mac.sh`.
+
+El script usa el idioma de macOS (Ajustes del Sistema > General > Idioma y región). Para elegir otro, añade `--lang es` o `--lang en` al principio: `zsh ssh-postcuantico-mac.sh --lang en --check`. Las opciones en inglés (`--check`, `--servers`, `--keys`, `--undo`, `--updates`, `--help`) también funcionan.
 
 ### Ejemplo
 
 ```
 == 1. Mac ==
 macOS 27.2.1
-ssh: /usr/bin/ssh (OpenSSH_10.5p1, LibreSSL 3.3.6).
-  Métodos post-cuánticos: mlkem768x25519-sha256, sntrup761x25519-sha512, sntrup761x25519-sha512@openssh.com. Correcto.
+/usr/bin/ssh: OpenSSH 10.5p1
+  Post-cuánticos: mlkem768x25519-sha256, sntrup761x25519-sha512,
+  sntrup761x25519-sha512@openssh.com
 
 == 2. Primer método ==
-/usr/bin/ssh: ecdh-sha2-nistp256 (no post-cuántico).
+WARN /usr/bin/ssh: ecdh-sha2-nistp256 (no post-cuántico)
 
 == 3. Por qué ==
-Ajuste de Apple: apple (/etc/ssh/crypto/apple.conf). En uso.
-  KexAlgorithms ^ecdh-sha2-nistp256. Pide poner primero ecdh-sha2-nistp256 (no post-cuántico).
+Ajuste de Apple: apple.conf (en uso).
+  Pide primero: ecdh-sha2-nistp256 (no post-cuántico).
 Tu ~/.ssh/config: no existe.
 El primer método viene del sistema: ecdh-sha2-nistp256 (no post-cuántico).
 
 == 4. Claves SSH ==
-id_ed25519.pub: Ed25519. Curva de 256 bits: la NSA pide revisarla.
-Cámbialas sin prisa. Opciones:
-  - Post-cuántica: ssh-keygen -t mldsa44-ed25519. Necesita OpenSSH 10.6; tu ssh aún no la admite.
-  - Temporal: ssh-keygen -t ecdsa -b 384, o ssh-keygen -t rsa -b 4096. Comprueba antes que el servidor la acepta.
-  No borres la clave antigua hasta que la nueva funcione. El script no crea ni cambia claves.
+WARN id_ed25519.pub: Ed25519 (curva de 256 bits)
+
+Firma de git: no firmas los commits.
 
 == 5. Historial ==
 Este script no ha hecho cambios en tu usuario.
 
 == Resultado ==
 Opción: --comprobar (solo lectura)
-Estado: no post-cuántico. Se puede mejorar.
+Intercambio de claves: no post-cuántico. Se puede mejorar.
+Claves SSH: 1 para cambiar (paso 4).
 Cambios en el Mac: ninguno.
-Claves: 1 para revisar (paso 4).
-Siguiente paso: ejecuta "zsh ssh-postcuantico-mac.sh". El script pide permiso antes de cambiar.
+Siguiente paso: ejecuta "zsh ssh-postcuantico-mac.sh". El script pide permiso
+antes de cambiar.
+Después:
+  - Cambia las claves con WARN o FAIL del paso 4, sin prisa. No borres las
+    antiguas hasta que las nuevas funcionen.
+  - Qué tipo acepta cada servidor:
+      zsh ssh-postcuantico-mac.sh --claves
+  - Clave temporal:
+      ssh-keygen -t ecdsa -b 384
 ```
 
 ### Lista de servidores
@@ -103,20 +113,20 @@ Si escribes solo el nombre de un bloque `Host` de tu `~/.ssh/config`, sin puerto
 El resultado es una tabla, una fila por servidor:
 
 ```
-SERVIDOR       EST  KEX                       HOST-KEY     AUTH-KEY     NOTA
-GitHub         OK   mlkem768x25519-sha256     RSA-3072+    ECDSA-P521   Cambia tu clave Ed25519 por ECDSA-P384
-Azure-DevOps   WARN dh-group-exchange-sha256  RSA-3072+    RSA-3072+    Admite dh-group18-sha512; ver --ayuda
-Arch-AUR       OK   mlkem768x25519-sha256     MLDSA44+Ed   MLDSA44+Ed   Claves post-cuánticas: requiere OpenSSH 10.6
-NAS1           WARN ecdh-sha2-nistp521        RSA-3072+    ECDSA-P521   Máximo del servidor; depende del fabricante
+SERVIDOR     EST  KEX             HOST-KEY     AUTH-KEY     NOTA
+GitHub       OK   mlkem768x25519  RSA-3072+    ECDSA-P521   Crea ECDSA-P384
+Azure-DevOps WARN dh-gex-sha256   RSA-3072+    RSA-3072+    Pide dh-group18
+Arch-AUR     OK   mlkem768x25519  MLDSA44+Ed   MLDSA44+Ed   ML-DSA: falta 10.6
+NAS1         WARN ecdh-nistp521   RSA-3072+    ECDSA-P521   Máximo del servidor
 ```
 
-- EST: OK, método post-cuántico. WARN, se puede mejorar o es una solución temporal. FAIL, el servidor no admite nada mejor que una curva de 256 bits. ERR, sin conexión.
-- KEX: el método que acuerda tu Mac con el servidor.
+- EST: OK, post-cuántico. WARN, se puede mejorar o es una solución temporal. FAIL, el servidor no admite nada mejor que una curva de 256 bits. ERR, sin conexión.
+- KEX: el método que acuerda tu Mac con el servidor, en forma corta (`mlkem768x25519` es `mlkem768x25519-sha256`; `dh-gex-sha256`, `diffie-hellman-group-exchange-sha256`).
 - HOST-KEY: la clave con la que se identifica el servidor. La elige el servidor.
 - AUTH-KEY: el mejor tipo de clave tuya que acepta el servidor.
-- NOTA: qué hacer. Si `~/.ssh/config` elige una clave de 256 bits para ese servidor y el servidor acepta algo mejor, dice qué clave crear.
+- NOTA: qué hacer, en pocas palabras. "Pide…": añade un bloque `Host` con ese método. "Crea…": la clave nueva para ese servidor, si `~/.ssh/config` elige una clave de 256 bits. Si hay varias notas, cada una va en una línea.
 
-Al final, el Resultado separa el siguiente paso según quién lo hace: "Lo haces tú" y "Depende del fabricante o de quien administra el servidor".
+Al final, el Resultado separa el siguiente paso según quién lo hace: "Lo haces tú" y "Depende del fabricante o del administrador".
 
 Cada comprobación es una conexión sin autenticación (y otra con `ssh-keyscan` si la clave del servidor es RSA, para saber su tamaño): no se inicia sesión y no se envía ninguna contraseña ni clave. El script no lee ni cambia tu lista de servidores conocidos (`known_hosts`) y no pasa por otros servidores (`ProxyJump` o `ProxyCommand`).
 
@@ -138,11 +148,11 @@ Si aplicaste una versión anterior a la 2.0, la línea del script está al princ
 
 ## Seguridad
 
-- Sin tu permiso, el script no cambia nada. Con `--comprobar`, `--servidores` y `--actualizaciones`, nunca.
+- Sin tu permiso, el script no cambia nada. Con `--comprobar`, `--servidores`, `--claves` y `--actualizaciones`, nunca.
 - Solo cambia tu `~/.ssh/config`. Antes guarda una copia en `~/.ssh/config.bak-postcuantico-*`.
 - No toca tus claves, la lista de servidores conocidos ni los ficheros del sistema. De tus claves solo lee la parte pública (`*.pub`): el tipo, no el comentario.
 - No necesita la contraseña de administrador y no funciona con `sudo`.
-- Solo `--servidores` y `--actualizaciones` usan la red.
+- Solo `--servidores`, `--claves` y `--actualizaciones` usan la red.
 - La salida no muestra tu usuario, direcciones IP ni rutas personales. Sí muestra el nombre de los ficheros de tus claves públicas. Lo que escribes en `--servidores` queda en la pantalla.
 - Si tu Mac usa una lista cerrada de métodos (por ejemplo, la política FIPS de una empresa), el script avisa y pide que escribas `ANULAR` antes de cambiar nada. Consulta antes al administrador del Mac.
 
@@ -173,7 +183,8 @@ El paso 4 indica el tipo de cada clave pública de `~/.ssh`, pero el script no c
 
 - Ed25519 y ECDSA P-256 usan curvas de 256 bits, que la NSA pide revisar. Cámbialas sin prisa.
 - Una clave post-cuántica (`ssh-keygen -t mldsa44-ed25519`) necesita OpenSSH 10.6 en tu Mac y en el servidor. Las claves de tipo `ssh-mldsa44-ed25519@openssh.com`, creadas con versiones de prueba anteriores, hay que crearlas otra vez con la 10.6.
-- Mientras tanto, una clave ECDSA P-384 (`ssh-keygen -t ecdsa -b 384`) o RSA de 3072 bits o más sirve como solución temporal. Comprueba antes que el servidor la acepta y no borres la clave antigua hasta que la nueva funcione.
+- Mientras tanto, una clave ECDSA P-384 (`ssh-keygen -t ecdsa -b 384`) o RSA de 3072 bits o más sirve como solución temporal. `--claves` te dice qué tipo acepta cada servidor de tu `~/.ssh/config`, y qué claves no usa ningún bloque `Host`. No borres la clave antigua hasta que la nueva funcione: antes, prueba solo con la nueva (`ssh -o IdentitiesOnly=yes -i ~/.ssh/<clave nueva> <servidor>`).
+- Si firmas los commits de git con SSH, la clave de firma es un ajuste distinto (`user.signingkey`). Al cambiar de clave, cámbiala también, súbela a GitHub como "Signing Key" y añádela a `allowed_signers`. El paso 4 te dice con qué clave firmas.
 
 ## Compatibilidad
 

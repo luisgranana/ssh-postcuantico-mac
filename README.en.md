@@ -47,46 +47,56 @@ You do not need to install anything else or use the administrator password.
 | `zsh ssh-postcuantico-mac.sh --undo` | Removes the lines that the script added. | Only if you say yes |
 | `zsh ssh-postcuantico-mac.sh --servers` | Checks the servers you type: method, keys and what to do. | No |
 | `zsh ssh-postcuantico-mac.sh --servers servidores-ejemplo.txt` | The same, with a list of servers. | No |
+| `zsh ssh-postcuantico-mac.sh --keys` | For each server of your `~/.ssh/config`: which key it uses and, if it must be replaced, which type the server accepts. | No |
 | `zsh ssh-postcuantico-mac.sh --updates` | Asks Apple whether there are pending macOS updates. | No |
 | `zsh ssh-postcuantico-mac.sh --help` | Explains each step and each result. | No |
 
 Start with `--check`.
 
-The script uses the macOS language (System Settings > General > Language & Region). To choose another one, add `--lang en` or `--lang es` first: `zsh ssh-postcuantico-mac.sh --lang en --check`. The Spanish option names (`--comprobar`, `--servidores`, `--deshacer`, `--actualizaciones`, `--ayuda`) also work.
+In Terminal, the status shows in color: OK in green, WARN in yellow, FAIL and ERR in red. The text says the same without color. To remove the colors: `NO_COLOR=1 zsh ssh-postcuantico-mac.sh`.
+
+The script uses the macOS language (System Settings > General > Language & Region). To choose another one, add `--lang en` or `--lang es` first: `zsh ssh-postcuantico-mac.sh --lang en --check`. The Spanish option names (`--comprobar`, `--servidores`, `--claves`, `--deshacer`, `--actualizaciones`, `--ayuda`) also work.
 
 ### Example
 
 ```
 == 1. Mac ==
 macOS 27.2.1
-ssh: /usr/bin/ssh (OpenSSH_10.5p1, LibreSSL 3.3.6).
-  Post-quantum methods: mlkem768x25519-sha256, sntrup761x25519-sha512, sntrup761x25519-sha512@openssh.com. Correct.
+/usr/bin/ssh: OpenSSH 10.5p1
+  Post-quantum: mlkem768x25519-sha256, sntrup761x25519-sha512,
+  sntrup761x25519-sha512@openssh.com
 
 == 2. First method ==
-/usr/bin/ssh: ecdh-sha2-nistp256 (not post-quantum).
+WARN /usr/bin/ssh: ecdh-sha2-nistp256 (not post-quantum)
 
 == 3. Why ==
-Apple setting: apple (/etc/ssh/crypto/apple.conf). In use.
-  KexAlgorithms ^ecdh-sha2-nistp256. It asks to put ecdh-sha2-nistp256 first (not post-quantum).
+Apple setting: apple.conf (in use).
+  Asks first for: ecdh-sha2-nistp256 (not post-quantum).
 Your ~/.ssh/config: does not exist.
 The first method comes from the system: ecdh-sha2-nistp256 (not post-quantum).
 
 == 4. SSH keys ==
-id_ed25519.pub: Ed25519. 256-bit curve: the NSA asks to review it.
-Replace them without hurry. Options:
-  - Post-quantum: ssh-keygen -t mldsa44-ed25519. It needs OpenSSH 10.6; your ssh does not support it yet.
-  - Temporary: ssh-keygen -t ecdsa -b 384, or ssh-keygen -t rsa -b 4096. Check first that the server accepts it.
-  Do not delete the old key until the new one works. The script creates and changes no keys.
+WARN id_ed25519.pub: Ed25519 (256-bit curve)
+
+git signing: you do not sign commits.
 
 == 5. History ==
 This script has made no changes for your user.
 
 == Result ==
 Option: --check (read only)
-Status: not post-quantum. It can be improved.
+Key exchange: not post-quantum. It can be improved.
+SSH keys: 1 to replace (step 4).
 Changes on the Mac: none.
-Keys: 1 to review (step 4).
-Next step: run "zsh ssh-postcuantico-mac.sh". The script asks before changing anything.
+Next step: run "zsh ssh-postcuantico-mac.sh". The script asks before changing
+anything.
+Then:
+  - Replace the keys with WARN or FAIL of step 4, without hurry. Do not delete
+    the old ones until the new ones work.
+  - Which type each server accepts:
+      zsh ssh-postcuantico-mac.sh --keys
+  - Temporary key:
+      ssh-keygen -t ecdsa -b 384
 ```
 
 ### List of servers
@@ -103,20 +113,20 @@ If you write only the name of a `Host` block of your `~/.ssh/config`, without a 
 The result is a table, one row per server:
 
 ```
-SERVER         STAT KEX                       HOST-KEY     AUTH-KEY     NOTE
-GitHub         OK   mlkem768x25519-sha256     RSA-3072+    ECDSA-P521   Replace your Ed25519 key with ECDSA-P384
-Azure-DevOps   WARN dh-group-exchange-sha256  RSA-3072+    RSA-3072+    Supports dh-group18-sha512; see --help
-Arch-AUR       OK   mlkem768x25519-sha256     MLDSA44+Ed   MLDSA44+Ed   Post-quantum keys: needs OpenSSH 10.6
-NAS1           WARN ecdh-sha2-nistp521        RSA-3072+    ECDSA-P521   Server maximum; depends on the manufacturer
+SERVER       STAT KEX             HOST-KEY     AUTH-KEY     NOTE
+GitHub       OK   mlkem768x25519  RSA-3072+    ECDSA-P521   Create ECDSA-P384
+Azure-DevOps WARN dh-gex-sha256   RSA-3072+    RSA-3072+    Ask for dh-group18
+Arch-AUR     OK   mlkem768x25519  MLDSA44+Ed   MLDSA44+Ed   ML-DSA: needs 10.6
+NAS1         WARN ecdh-nistp521   RSA-3072+    ECDSA-P521   Server maximum
 ```
 
-- STAT: OK, post-quantum method. WARN, it can be improved or it is a temporary solution. FAIL, the server supports nothing better than a 256-bit curve. ERR, no connection.
-- KEX: the method your Mac agrees with the server.
+- STAT: OK, post-quantum. WARN, it can be improved or it is a temporary solution. FAIL, the server supports nothing better than a 256-bit curve. ERR, no connection.
+- KEX: the method your Mac agrees with the server, in short form (`mlkem768x25519` is `mlkem768x25519-sha256`; `dh-gex-sha256`, `diffie-hellman-group-exchange-sha256`).
 - HOST-KEY: the key the server identifies itself with. The server chooses it.
 - AUTH-KEY: the best type of your keys that the server accepts.
-- NOTE: what to do. If `~/.ssh/config` chooses a 256-bit key for that server and the server accepts something better, it says which key to create.
+- NOTE: what to do, in a few words. "Ask for…": add a `Host` block with that method. "Create…": the new key for that server, if `~/.ssh/config` chooses a 256-bit key. If there are several notes, each one goes on its own line.
 
-At the end, the Result splits the next step by who does it: "You do it" and "It depends on the manufacturer or on who manages the server".
+At the end, the Result splits the next step by who does it: "You do it" and "It depends on the manufacturer or the administrator".
 
 Each check is one connection without authentication (and another one with `ssh-keyscan` if the server key is RSA, to know its size): no session starts and no password or key is sent. The script does not read or change your list of known hosts (`known_hosts`) and does not go through other servers (`ProxyJump` or `ProxyCommand`).
 
@@ -138,11 +148,11 @@ If you applied a version earlier than 2.0, the script's line is at the beginning
 
 ## Safety
 
-- Without your permission, the script changes nothing. With `--check`, `--servers` and `--updates`, never.
+- Without your permission, the script changes nothing. With `--check`, `--servers`, `--keys` and `--updates`, never.
 - It only changes your `~/.ssh/config`. It saves a copy in `~/.ssh/config.bak-postcuantico-*` first.
 - It does not touch your keys, the list of known hosts or system files. It only reads the public part of your keys (`*.pub`): the type, not the comment.
 - It does not need the administrator password and does not work with `sudo`.
-- Only `--servers` and `--updates` use the network.
+- Only `--servers`, `--keys` and `--updates` use the network.
 - The output does not show your user name, IP addresses or personal paths. It does show the file names of your public keys. What you type in `--servers` stays on the screen.
 - If your Mac uses a closed list of methods (for example, a company FIPS policy), the script warns you and asks you to type `OVERRIDE` before it changes anything. Ask the Mac administrator first.
 
@@ -173,7 +183,8 @@ Step 4 shows the type of each public key in `~/.ssh`, but the script creates and
 
 - Ed25519 and ECDSA P-256 use 256-bit curves, which the NSA asks to review. Replace them without hurry.
 - A post-quantum key (`ssh-keygen -t mldsa44-ed25519`) needs OpenSSH 10.6 on your Mac and on the server. Keys of type `ssh-mldsa44-ed25519@openssh.com`, made with earlier test versions, must be created again with 10.6.
-- Until then, an ECDSA P-384 key (`ssh-keygen -t ecdsa -b 384`) or an RSA key of 3072 bits or more works as a temporary solution. Check first that the server accepts it and do not delete the old key until the new one works.
+- Until then, an ECDSA P-384 key (`ssh-keygen -t ecdsa -b 384`) or an RSA key of 3072 bits or more works as a temporary solution. `--keys` tells you which type each server of your `~/.ssh/config` accepts, and which keys no `Host` block uses. Do not delete the old key until the new one works: first, test only with the new one (`ssh -o IdentitiesOnly=yes -i ~/.ssh/<new key> <server>`).
+- If you sign git commits with SSH, the signing key is a separate setting (`user.signingkey`). When you change your key, change it too, upload it to GitHub as "Signing Key" and add it to `allowed_signers`. Step 4 tells you which key you sign with.
 
 ## Compatibility
 

@@ -1,5 +1,27 @@
 # Cambios
 
+## 2.6.0 (2026-12-07)
+
+- Opción nueva `--claves` (`--keys`). Para cada bloque `Host` de `~/.ssh/config`, dice qué clave usa ssh. Si hay que cambiarla, se conecta a ese servidor sin autenticación, igual que `--servidores`, y dice qué tipo de clave acepta: ECDSA P-384, P-521, RSA o, si el servidor solo acepta claves de 256 bits, que depende del fabricante. Solo se conecta a los servidores cuya clave hay que cambiar.
+- Una fila por bloque `Host`, con el primer nombre que no es una dirección IP. Si el bloque solo tiene direcciones, sale "Host, línea N": la salida no muestra direcciones IP.
+- `--claves` también dice qué claves para cambiar no usa ningún bloque `Host`, y si ssh las ofrece por defecto.
+- Salida para 80 columnas: la tabla de `--claves` tiene 5 columnas cortas (SERVIDOR, EST, TU CLAVE, ACEPTA, NOTA) y el bloque Resultado ajusta las líneas largas en todas las opciones.
+- Colores en Terminal: OK en verde, WARN en amarillo, FAIL y ERR en rojo, y los títulos en negrita. No hay colores al guardar la salida en un fichero ni con `NO_COLOR=1`.
+- Salida rediseñada en todas las opciones, para 80 columnas y con frases cortas (ASD-STE100):
+  - Cada línea evaluada empieza por su estado (OK, WARN, FAIL), como en las tablas.
+  - Los pasos dicen el estado; el Resultado dice qué hacer. Cada comando va en su propia línea, para copiarlo entero.
+  - La versión de cada ssh sale en forma corta (`OpenSSH 10.5p1`), y el historial muestra el antes y el después en dos líneas.
+  - `--servidores`: la columna KEX usa nombres cortos (`mlkem768x25519`) y las notas tienen 22 caracteres como máximo. Si hay varias, cada una va en una línea.
+  - La ayuda (`--ayuda`) cabe en 80 columnas.
+- El paso 4 ya no dice "Comprueba antes que el servidor la acepta": indica cómo comprobarlo con `--claves`.
+
+## 2.5.0 (2026-12-07)
+
+- El paso 4 revisa también la clave con la que git firma los commits, que es un ajuste distinto de la clave de SSH. Dice su tipo (con la misma valoración que las demás claves), si el fichero existe (si no existe, git no puede hacer commits), si está en `allowed_signers` y si está cargada en el agente SSH. Si firmas con GPG, dice el tipo de la clave secreta. Solo lee la configuración de git y las claves públicas.
+- Si un repositorio tiene su propia clave de firma, el script lo dice y el siguiente paso usa el comando sin `--global`.
+- `--servidores`: si un servidor acepta los dos tipos de clave post-cuántica, AUTH-KEY muestra `MLDSA87+P384` antes que `MLDSA44+Ed`, porque sus dos partes evitan las curvas de 256 bits.
+- El paso 4 reconoce los certificados de los tipos ML-DSA definitivos (`ssh-mldsa87-p384-cert`, `ssh-mldsa44-ed25519-cert`).
+
 ## 2.4.2 (2026-12-05)
 
 - Corrección: si antes no había `~/.ssh/config` y la verificación después del cambio fallaba, el script podía decir que había restaurado el estado anterior aunque no pudiera borrar el fichero nuevo. Además borraba el registro de la copia. Ahora informa del error y conserva el registro.
