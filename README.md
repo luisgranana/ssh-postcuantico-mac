@@ -72,11 +72,17 @@ WARN /usr/bin/ssh: ecdh-sha2-nistp256 (no post-cuántico)
 == 3. Por qué ==
 Ajuste de Apple: apple.conf (en uso).
   Pide primero: ecdh-sha2-nistp256 (no post-cuántico).
-Tu ~/.ssh/config: no existe.
+Tu ~/.ssh/config: sin líneas KexAlgorithms.
 El primer método viene del sistema: ecdh-sha2-nistp256 (no post-cuántico).
 
 == 4. Claves SSH ==
-WARN id_ed25519.pub: Ed25519 (curva de 256 bits)
+Objetivo: claves ECDSA P-384 ahora. ML-DSA cuando tus servidores las acepten.
+
+     CLAVE       TIPO         QUÉ HACER  USO
+WARN id_ed25519  Ed25519      Sustituir  github.com, por defecto
+
+Por defecto: ssh prueba la clave en los servidores que no tienen una clave
+elegida en ~/.ssh/config.
 
 Firma de git: no firmas los commits.
 
@@ -90,13 +96,25 @@ Claves SSH: 1 para cambiar (paso 4).
 Cambios en el Mac: ninguno.
 Siguiente paso: ejecuta "zsh ssh-postcuantico-mac.sh". El script pide permiso
 antes de cambiar.
-Después:
-  - Cambia las claves con WARN o FAIL del paso 4, sin prisa. No borres las
-    antiguas hasta que las nuevas funcionen.
-  - Qué tipo acepta cada servidor:
-      zsh ssh-postcuantico-mac.sh --claves
-  - Clave temporal:
-      ssh-keygen -t ecdsa -b 384
+Después: cambia las claves sin prisa. No borres ninguna hasta que la nueva
+funcione.
+  - Antes de empezar, mira qué tipo de clave acepta cada servidor:
+        zsh ssh-postcuantico-mac.sh --claves
+  - Crea una clave ECDSA P-384. Pon una contraseña cuando la pida:
+        ssh-keygen -t ecdsa -b 384 -f ~/.ssh/id_ecdsa
+  - Sustituye id_ed25519 por id_ecdsa:
+      1. Añade ~/.ssh/id_ecdsa.pub a github.com. En GitHub, GitLab y similares,
+         se hace en su web, en el apartado de claves SSH.
+      2. En ~/.ssh/config, en el bloque de github.com, cambia la línea
+         IdentityFile por:
+           IdentityFile ~/.ssh/id_ecdsa
+      3. Prueba que entra:
+           ssh -o IdentitiesOnly=yes -i ~/.ssh/id_ecdsa github.com
+  - Al final, retira las claves que ya no uses. Se guardan en ~/.ssh/retiradas,
+    no se borran:
+        cd ~/.ssh
+        mkdir -p retiradas
+        mv id_ed25519 id_ed25519.pub retiradas/
 ```
 
 ### Lista de servidores
@@ -179,12 +197,13 @@ El script revisa todos los ssh del Mac, porque todos leen el mismo `~/.ssh/confi
 Si tu Mac ya ofrece primero un método post-cuántico, el límite está en el servidor: no admite esos métodos. OpenSSH los admite desde la versión 9.0 (`sntrup761x25519-sha512`) y 9.9 (`mlkem768x25519-sha256`).
 
 **¿Y las claves SSH?**
-El paso 4 indica el tipo de cada clave pública de `~/.ssh`, pero el script no crea ni cambia claves. Las claves sirven para identificarte ante el servidor; el intercambio de claves protege los datos de la conexión.
+Las claves sirven para identificarte ante el servidor; el intercambio de claves protege los datos de la conexión. El script no crea ni cambia claves: el paso 4 te dice qué hacer con cada una y el Resultado te da los comandos.
 
-- Ed25519 y ECDSA P-256 usan curvas de 256 bits, que la NSA pide revisar. Cámbialas sin prisa.
-- Una clave post-cuántica (`ssh-keygen -t mldsa44-ed25519`) necesita OpenSSH 10.6 en tu Mac y en el servidor. Las claves de tipo `ssh-mldsa44-ed25519@openssh.com`, creadas con versiones de prueba anteriores, hay que crearlas otra vez con la 10.6.
-- Mientras tanto, una clave ECDSA P-384 (`ssh-keygen -t ecdsa -b 384`) o RSA de 3072 bits o más sirve como solución temporal. `--claves` te dice qué tipo acepta cada servidor de tu `~/.ssh/config`, y qué claves no usa ningún bloque `Host`. No borres la clave antigua hasta que la nueva funcione: antes, prueba solo con la nueva (`ssh -o IdentitiesOnly=yes -i ~/.ssh/<clave nueva> <servidor>`).
-- Si firmas los commits de git con SSH, la clave de firma es un ajuste distinto (`user.signingkey`). Al cambiar de clave, cámbiala también, súbela a GitHub como "Signing Key" y añádela a `allowed_signers`. El paso 4 te dice con qué clave firmas.
+- La tabla del paso 4 tiene una fila por clave de `~/.ssh`: su tipo, qué hacer y para qué la usas (los bloques de `~/.ssh/config` que la eligen, la firma de git, o "por defecto" si ssh la prueba en cualquier servidor).
+- **Sustituir**: la usas y es de un tipo que conviene cambiar (Ed25519 y ECDSA P-256 usan curvas de 256 bits, que la NSA pide revisar; RSA de menos de 3072 bits es débil). El Resultado dice qué clave usar en su lugar, dónde añadirla, qué línea cambiar y cómo probarla.
+- **Retirar**: no aparece en `~/.ssh/config`. Si no la usas, el Resultado dice cómo moverla a `~/.ssh/retiradas`, sin borrarla.
+- **Revisar**: tiene un nombre estándar (`id_rsa`, `id_ed25519`…) y ssh la prueba en cualquier servidor, así que el script no puede saber si la usas.
+- La clave nueva es una ECDSA P-384, la solución temporal hasta que tus servidores acepten claves post-cuánticas ML-DSA (OpenSSH 10.6 en tu Mac y en el servidor). `--claves` te dice qué tipo acepta cada servidor. No borres una clave hasta que la nueva funcione.
 
 ## Compatibilidad
 

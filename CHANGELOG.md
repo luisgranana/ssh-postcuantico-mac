@@ -1,5 +1,13 @@
 # Cambios
 
+## 2.7.0 (2026-12-07)
+
+- Paso 4 más sencillo, para personas que no son expertas en criptografía. Una tabla con una fila por clave: estado, tipo, qué hacer (Sustituir, Retirar o Revisar) y para qué la usas (los bloques `Host` de `~/.ssh/config` que la eligen, la firma de git, o "por defecto" si ssh la prueba en cualquier servidor).
+- El Resultado da los pasos con el nombre de cada clave y los comandos exactos, sin huecos para rellenar: qué clave usar en su lugar (una ECDSA P-384 que ya tienes o una nueva), dónde añadirla, qué línea cambiar en `~/.ssh/config`, cómo probarla y cómo retirar las claves antiguas a `~/.ssh/retiradas` sin borrarlas.
+- La columna de uso también reconoce las claves elegidas en un bloque `Host *`, en un bloque `Match` o antes del primer `Host`, para no proponer retirar una clave que sí se usa.
+- La firma de git ya no repite el tipo de la clave si está en la tabla. Los avisos de `allowed_signers` y del agente usan frases sencillas.
+- Corregido: un bloque `Host` con solo direcciones IP salía con la dirección como nombre en algunas versiones de awk. Ahora sale "Host (línea N)".
+
 ## 2.6.0 (2026-12-07)
 
 - Opción nueva `--claves` (`--keys`). Para cada bloque `Host` de `~/.ssh/config`, dice qué clave usa ssh. Si hay que cambiarla, se conecta a ese servidor sin autenticación, igual que `--servidores`, y dice qué tipo de clave acepta: ECDSA P-384, P-521, RSA o, si el servidor solo acepta claves de 256 bits, que depende del fabricante. Solo se conecta a los servidores cuya clave hay que cambiar.

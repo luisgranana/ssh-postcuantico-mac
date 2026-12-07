@@ -1,5 +1,5 @@
 #!/bin/zsh
-# ssh-postcuantico-mac.sh, versión 2.6.0
+# ssh-postcuantico-mac.sh, versión 2.7.0
 #
 # QUÉ HACE
 #   Revisa cómo protege tu Mac las conexiones SSH: las que usan, por ejemplo, git
@@ -68,11 +68,12 @@
 #      ~/.ssh/config, que ssh lee antes. "Manual" significa que la línea no la
 #      puso este script. "Sin efecto" significa que otra línea anterior manda. Al
 #      final, cuál sería el primer método sin tu ~/.ssh/config.
-#   4. Claves SSH: el tipo de cada clave pública de ~/.ssh. Ed25519 y ECDSA P-256
-#      usan curvas de 256 bits, que la NSA pide revisar. El script no crea ni
-#      cambia claves. También la clave con la que git firma los commits, que es un
-#      ajuste distinto de la clave de SSH: tipo, que el fichero exista y que esté
-#      en allowed_signers.
+#   4. Claves SSH: una tabla con cada clave de ~/.ssh: su tipo, qué hacer con
+#      ella y para qué la usas (los servidores de ~/.ssh/config y la firma de
+#      git). Sustituir: cámbiala por una ECDSA P-384. Retirar: no la usas.
+#      Revisar: ssh la prueba en cualquier servidor; mira si la usas. El
+#      resultado dice los pasos, con los comandos. El script no crea ni cambia
+#      claves.
 #   5. Historial (solo con --comprobar): cada cambio de este script, con el antes
 #      y el después.
 #   Resultado: opción usada, estado, cambios en el Mac y siguiente paso.
@@ -133,7 +134,7 @@
 #   https://github.com/luisgranana/ssh-postcuantico-mac
 
 # ==== ENGLISH HELP ====
-# ssh-postcuantico-mac.sh, version 2.6.0
+# ssh-postcuantico-mac.sh, version 2.7.0
 #
 # WHAT IT DOES
 #   Checks how your Mac protects SSH connections: those used, for example, by git
@@ -207,11 +208,11 @@
 #      this script did not add the line. "No effect" means that an earlier line
 #      wins. At the end, which would be the first method without your
 #      ~/.ssh/config.
-#   4. SSH keys: the type of each public key in ~/.ssh. Ed25519 and ECDSA P-256
-#      use 256-bit curves, which the NSA asks to review. The script creates and
-#      changes no keys. Also the key that git uses to sign commits, which is a
-#      setting separate from the SSH key: its type, that the file exists and that
-#      it is in allowed_signers.
+#   4. SSH keys: a table with each key in ~/.ssh: its type, what to do with it
+#      and what you use it for (the servers of ~/.ssh/config and git signing).
+#      Replace: change it for an ECDSA P-384 key. Retire: you do not use it.
+#      Check: ssh tries it on any server; see if you use it. The result gives
+#      the steps, with the commands. The script creates and changes no keys.
 #   5. History (only with --check): each change made by this script, before and
 #      after.
 #   Result: option used, status, changes on the Mac and next step.
@@ -285,7 +286,7 @@ emulate zsh
 setopt no_unset pipe_fail
 
 readonly SCRIPT=${0:A}
-readonly VERSION='2.6.0'
+readonly VERSION='2.7.0'
 
 # Marcas que deja en ~/.ssh/config (no cambiar: así se reconocen instalaciones anteriores)
 readonly MARCA='# ssh-postcuantico-mac: línea añadida por ssh-postcuantico-mac.sh (no borrar esta marca a mano)'
@@ -333,6 +334,7 @@ typeset -g SIGUIENTE=''       # siguiente paso (puede tener varias líneas)
 typeset -g NOTA_CLAVES=''     # aviso de claves, si hay
 typeset -g NOTA_FIRMA=''      # aviso de la clave de firma de git, si hay
 typeset -ga PASOS_CLAVES=()   # pasos sobre claves (después del siguiente paso principal)
+typeset -g PASOS_TITULO=''     # frase tras "Después:" o "Siguiente paso:" en esos pasos
 typeset -gi SIN_FIN=0         # 1 = error o interrupción: no se dice "Siguiente paso: ninguno"
 typeset -g ETQ_ESTADO=$(L Estado Status)   # etiqueta de la línea de estado
 
@@ -425,12 +427,22 @@ resultado() {
   for l in ${(f)SIGUIENTE}; do di "$l"; done
   [[ -z $SIGUIENTE ]] && (( ${#PASOS_CLAVES} == 0 && ! SIN_FIN )) && di "$(L 'Siguiente paso: ninguno.' 'Next step: none.')"
   if (( ${#PASOS_CLAVES} )); then
-    if [[ -n $SIGUIENTE ]]; then di "$(L 'Después:' 'Then:')"; else di "$(L 'Siguiente paso:' 'Next step:')"; fi
+    local cab
+    if [[ -n $SIGUIENTE ]]; then cab=$(L 'Después:' 'Then:'); else cab=$(L 'Siguiente paso:' 'Next step:'); fi
+    di "$cab${PASOS_TITULO:+ $PASOS_TITULO}"
+    # Cada paso: primera línea con "- "; después, líneas de texto (las numeradas, con
+    # sangría colgante) y comandos (empiezan por "> ", sin partir, bajo su texto).
     local -a partes
-    for l in $PASOS_CLAVES; do   # un paso puede llevar un comando en la línea siguiente (tras \n)
-      partes=("${(@f)l}")
+    local -i num
+    for l in $PASOS_CLAVES; do
+      partes=("${(@f)l}"); num=0
       di "  - ${partes[1]}"
-      (( ${#partes} > 1 )) && for l in ${partes[2,-1]}; do print -r -- "      $l"; done
+      for l in ${partes[2,-1]}; do
+        if [[ $l == '> '* ]]; then
+          if (( num )); then print -r -- "           ${l#> }"; else print -r -- "        ${l#> }"; fi
+        elif [[ $l == [0-9]'. '* ]]; then num=1; envolver '      ' '         ' "$l"
+        else num=0; envolver '      ' '      ' "$l"; fi
+      done
     done
   fi
   return 0
@@ -822,65 +834,233 @@ clasificar_pub() {   # clasificar_pub fichero.pub -> CL_DESC y CL_NIVEL (revisar
   return 0
 }
 
+# Clave de firma de git en formato ssh: ruta del .pub, o nada.
+typeset -g FIRMA_PUB=''
+firma_pub() {
+  FIRMA_PUB=''
+  command -v git >/dev/null 2>&1 || return 0
+  local formato clave
+  formato=$(git config --get gpg.format 2>/dev/null)
+  [[ $formato == ssh ]] || return 0
+  clave=$(git config --get user.signingkey 2>/dev/null) || return 0
+  [[ -n $clave && $clave != key::* ]] || return 0
+  [[ $clave == \~/* ]] && clave="$CASA/${clave#\~/}"
+  [[ $clave != *.pub && -f $clave.pub ]] && clave=$clave.pub
+  [[ -f $clave ]] && FIRMA_PUB=$clave
+  return 0
+}
+
+# IdentityFile de los bloques que no tienen un nombre de servidor: líneas antes del primer
+# Host, bloques Host solo con comodines ("Host *") y bloques Match. -> "bloque<TAB>ruta"
+idfiles_generales() {
+  [[ -f $CFG ]] || return 0
+  awk -v lin="$(L línea line)" 'BEGIN { etq = "Host *" }
+{ l=$0; sub(/^[ \t]+/, "", l); sub(/[ \t]*#.*/, "", l); k=tolower(l)
+  if (k ~ /^host([ \t=]|$)/) { r=l; sub(/^[^ \t=]+[ \t=]+/, "", r); n=split(r, a, /[ \t]+/); con=0
+    for (i = 1; i <= n; i++) if (a[i] != "" && a[i] !~ /[*?!]/) con=1
+    etq = con ? "" : "Host " r; next }
+  if (k ~ /^match([ \t=]|$)/) { etq = "Match (" lin " " NR ")"; next }
+  if (k ~ /^identityfile([ \t=]|$)/ && etq != "") { r=l; sub(/^[^ \t=]+[ \t=]+/, "", r); gsub(/"/, "", r); print etq "\t" r } }' "$CFG"
+}
+
+# Para qué se usa cada clave: los bloques Host de ~/.ssh/config que la eligen.
+typeset -gA USO_HOSTS=()   # ruta del .pub -> "host1, host2"
+usos_claves() {
+  USO_HOSTS=()
+  local x h pub
+  for x in ${(f)"$(hosts_config)"}; do
+    h=${x%%$'\t'*}
+    claves_para "${x#*$'\t'}" "" > "$TMPD/usos"   # sin subshell: CLAVES_DEFECTO se conserva
+    (( CLAVES_DEFECTO )) && continue
+    for pub in ${(f)"$(<"$TMPD/usos")"}; do USO_HOSTS[$pub]+="${USO_HOSTS[$pub]:+, }$h"; done
+  done
+  local f
+  for x in ${(f)"$(idfiles_generales)"}; do
+    h=${x%%$'\t'*}; f=${x#*$'\t'}
+    [[ $f == \~/* ]] && f="$CASA/${f#\~/}"
+    [[ $f == %d/* ]] && f="$CASA/${f#%d/}"
+    pub="$f.pub"
+    [[ -f $pub ]] || continue
+    [[ ", ${USO_HOSTS[$pub]-}, " == *", $h, "* ]] || USO_HOSTS[$pub]+="${USO_HOSTS[$pub]:+, }$h"
+  done
+  return 0
+}
+
+tipo_corto() {   # tipo de CL_DESC para la tabla (11 caracteres como máximo)
+  case $CL_DESC in
+    'RSA '*' bits'*) print -r -- "RSA ${${CL_DESC#RSA }%% bits*}" ;;
+    'ML-DSA ('*) print -r -- 'ML-DSA' ;;
+    'ML-DSA experimental'*) print -r -- 'ML-DSA exp.' ;;
+    *) print -r -- "${CL_DESC[1,11]}" ;;
+  esac
+}
+
+# Fila de la tabla: el uso se parte por las comas si no cabe en 80 columnas.
+fila_clave() {   # fila_clave ancho_visible_del_prefijo prefijo uso
+  local cont linea=$2 item
+  local -i largo=$1 primera=1
+  cont=$(printf '%*s' "$1" '')
+  for item in "${(@s:, :)3}"; do
+    if (( ! primera && largo + 2 + ${#item} > 80 )); then
+      print -r -- "$linea,"; linea="$cont$item"; largo=$(( $1 + ${#item} ))
+    elif (( primera )); then linea+=$item; largo+=${#item}; primera=0
+    else linea+=", $item"; largo+=$(( 2 + ${#item} )); fi
+  done
+  print -r -- "$linea"
+}
+
+typeset -g CLAVE_DESTINO=''   # clave P-384 (o válida) que sustituye a las demás: ~/.ssh/nombre
+plural() { if (( $1 == 1 )); then print -r -- "1 $2"; else print -r -- "$1 $3"; fi }
+
 paso_claves() {
   setopt local_options extended_glob
   titulo "4. $(L 'Claves SSH' 'SSH keys')"
-  local f
-  local -i n=0 cambiar=0 pq_final=0
-  "${CLIENTES[1]}" -Q key 2>/dev/null | grep -qx -e 'ssh-mldsa44-ed25519' && pq_final=1
+  local f nom uso acc e
+  local -a F=() N=() T=() E=() A=() U=()
+  local -i ancho=5 i bien=0 cambiar=0 hay_def=0
+  local def=$(L 'por defecto' 'default') firma=$(L 'firma de git' 'git signing')
+  firma_pub; usos_claves
   for f in "$DIR_SSH"/*.pub(N.); do
+    [[ ${f:t} == *-cert.pub ]] && continue   # un certificado va con su clave
     clasificar_pub "$f" || continue
-    n=$(( n + 1 ))
+    nom=${${f:t}%.pub}
+    uso=${USO_HOSTS[$f]-}
+    [[ -n $FIRMA_PUB && $f == $FIRMA_PUB ]] && uso+="${uso:+, }$firma"
+    if [[ ${f:t} == id_(rsa|ecdsa|ecdsa_sk|ed25519|ed25519_sk|dsa).pub ]]; then uso+="${uso:+, }$def"; hay_def=1; fi
+    acc='-'
     case $CL_NIVEL in
-      revisar)      est WARN "${f:t}: $CL_DESC ($(L 'curva de 256 bits' '256-bit curve'))"; cambiar+=1 ;;
-      debil)        est FAIL "${f:t}: $CL_DESC ($(L 'débil' 'weak'))"; cambiar+=1 ;;
-      temporal)     est OK "${f:t}: $CL_DESC ($(L 'temporal' 'temporary'))" ;;
-      pq)           est OK "${f:t}: $CL_DESC" ;;
-      experimental) est WARN "${f:t}: $CL_DESC ($(L 'créala otra vez con OpenSSH 10.6' 'create it again with OpenSSH 10.6'))"; cambiar+=1 ;;
-      *)            est '' "${f:t}: $CL_DESC" ;;
+      temporal|pq) e=OK; bien+=1 ;;
+      revisar|experimental) e=WARN ;;
+      debil) e=FAIL ;;
+      *) e='' ;;
     esac
+    if [[ $e == (WARN|FAIL) ]]; then
+      cambiar+=1
+      if [[ -n ${USO_HOSTS[$f]-} || ( -n $FIRMA_PUB && $f == $FIRMA_PUB ) ]]; then acc=$(L Sustituir Replace)
+      elif [[ $uso == *$def* ]]; then acc=$(L Revisar Check)
+      else acc=$(L Retirar Retire); fi
+    fi
+    F+=("$f"); N+=("$nom"); T+=("$(tipo_corto)"); E+=("$e"); A+=("$acc"); U+=("${uso:-$(L "no está en ~/.ssh/config" "not in ~/.ssh/config")}")
+    (( ${#nom} > ancho )) && ancho=${#nom}
   done
-  if (( n == 0 )); then
-    d2 "No hay claves públicas en ~/.ssh." "There are no public keys in ~/.ssh."
+  if (( ${#F} == 0 )); then
+    d2 "No hay claves SSH en ~/.ssh." "There are no SSH keys in ~/.ssh."
     return 0
   fi
-  (( cambiar )) || return 0
-  NOTA_CLAVES="$(L 'Claves SSH' 'SSH keys'): ${C_WARN}$cambiar $(L 'para cambiar' 'to replace')${C_FIN} ($(L 'paso 4' 'step 4'))."
-  PASOS_CLAVES+=("$(L 'Cambia las claves con WARN o FAIL del paso 4, sin prisa. No borres las antiguas hasta que las nuevas funcionen.' 'Replace the keys with WARN or FAIL of step 4, without hurry. Do not delete the old ones until the new ones work.')")
-  PASOS_CLAVES+=("$(L 'Qué tipo acepta cada servidor:' 'Which type each server accepts:')"$'\n'"zsh ${SCRIPT:t} $(L --claves --keys)")
-  if (( pq_final )); then
-    PASOS_CLAVES+=("$(L 'Clave post-cuántica, si el servidor la acepta:' 'Post-quantum key, if the server accepts it:')"$'\n'"ssh-keygen -t mldsa44-ed25519")
+  d2 "Objetivo: claves ECDSA P-384 ahora. ML-DSA cuando tus servidores las acepten." \
+     "Goal: ECDSA P-384 keys now. ML-DSA when your servers accept them."
+  print
+  local -i ini=$(( 5 + ancho + 2 + 11 + 2 + 9 + 2 ))
+  print -r -- "     ${(r:$ancho:)$(L CLAVE KEY)}  ${(r:11:)$(L TIPO TYPE)}  ${(r:9:)$(L 'QUÉ HACER' ACTION)}  $(L USO USE)"
+  for (( i = 1; i <= ${#F}; i++ )); do
+    fila_clave $ini "$(color_est "${E[i]}" "${(r:4:)E[i]}") ${(r:$ancho:)N[i]}  ${(r:11:)T[i]}  ${(r:9:)A[i]}  " "${U[i]}"
+  done
+  if (( hay_def && cambiar )); then
+    print
+    d2 "Por defecto: ssh prueba la clave en los servidores que no tienen una clave elegida en ~/.ssh/config." \
+       "Default: ssh tries the key on servers that have no key chosen in ~/.ssh/config."
   fi
-  PASOS_CLAVES+=("$(L 'Clave temporal:' 'Temporary key:')"$'\n'"ssh-keygen -t ecdsa -b 384")
+
+  # Clave que sustituye a las demás: una válida que ya tienes o una nueva.
+  CLAVE_DESTINO=''
+  local crear='' t tipo_dest=''
+  for t in 'ECDSA P-384' 'ECDSA P-521' 'RSA'; do
+    for (( i = 1; i <= ${#F}; i++ )); do
+      [[ ${E[i]} == OK && ${T[i]} == $t* ]] && { CLAVE_DESTINO="~/.ssh/${N[i]}"; tipo_dest=${T[i]}; break 2 }
+    done
+  done
+  if [[ -z $CLAVE_DESTINO ]]; then
+    crear=id_ecdsa
+    if [[ -e $DIR_SSH/$crear || -e $DIR_SSH/$crear.pub ]]; then
+      crear=id_ecdsa_p384; i=2
+      while [[ -e $DIR_SSH/$crear || -e $DIR_SSH/$crear.pub ]]; do crear="id_ecdsa_p384_$i"; i+=1; done
+    fi
+    CLAVE_DESTINO="~/.ssh/$crear"
+  fi
+  (( cambiar )) || return 0
+
+  local nb=''
+  (( bien )) && nb="$(plural $bien "$(L correcta valid)" "$(L correctas valid)"), "
+  NOTA_CLAVES="$(L 'Claves SSH' 'SSH keys'): $nb${C_WARN}$cambiar $(L 'para cambiar' 'to replace')${C_FIN} ($(L 'paso 4' 'step 4'))."
+  PASOS_TITULO=$(L 'cambia las claves sin prisa. No borres ninguna hasta que la nueva funcione.' 'replace the keys without hurry. Do not delete any key until the new one works.')
+  local d=$CLAVE_DESTINO h paso hs donde dondes
+  local -i n k
+  local -a sust=() revisar=() retirar=() hl hn
+  for (( i = 1; i <= ${#F}; i++ )); do
+    case ${A[i]} in
+      Sustituir|Replace) sust+=($i) ;;
+      Revisar|Check) revisar+=($i) ;;
+      Retirar|Retire) retirar+=($i) ;;
+    esac
+  done
+  if (( ${#sust} )) && [[ -n $(hosts_config) ]]; then
+    PASOS_CLAVES+=("$(L 'Antes de empezar, mira qué tipo de clave acepta cada servidor:' 'Before you start, see which key type each server accepts:')"$'\n'"> zsh ${SCRIPT:t} $(L --claves --keys)")
+  fi
+  if [[ -n $crear ]] && (( ${#sust} + ${#revisar} )); then
+    PASOS_CLAVES+=("$(L 'Crea una clave ECDSA P-384. Pon una contraseña cuando la pida:' 'Create an ECDSA P-384 key. Set a passphrase when it asks:')"$'\n'"> ssh-keygen -t ecdsa -b 384 -f $d")
+  fi
+  for i in $sust; do
+    if [[ -n $crear ]]; then paso="$(L "Sustituye ${N[i]} por ${d:t}:" "Replace ${N[i]} with ${d:t}:")"
+    else paso="$(L "Sustituye ${N[i]} por ${d:t} ($tipo_dest, ya la tienes):" "Replace ${N[i]} with ${d:t} ($tipo_dest, you already have it):")"; fi
+    n=0
+    hs=${USO_HOSTS[${F[i]}]-}
+    if [[ -n $hs ]]; then
+      hl=("${(@s:, :)hs}")
+      hn=(${hl:#* *})   # bloques con nombre de servidor (sin "Host *", "Match…", "Host (línea N)")
+      if (( ${#hn} == 0 )); then dondes=$(L "los servidores donde usas ${N[i]}" "the servers where you use ${N[i]}")
+      elif (( ${#hn} < ${#hl} )); then dondes="$(lista_nombres $hn) $(L "y los demás servidores donde usas ${N[i]}" "and the other servers where you use ${N[i]}")"
+      else dondes=$(lista_nombres $hn); fi
+      n+=1; paso+=$'\n'"$n. $(L "Añade $d.pub a $dondes. En GitHub, GitLab y similares, se hace en su web, en el apartado de claves SSH." "Add $d.pub to $dondes. On GitHub, GitLab and similar, you do it on their website, in the SSH keys section.")"
+      if (( ${#hl} == 1 )); then
+        n+=1; paso+=$'\n'"$n. $(L "En ~/.ssh/config, en el bloque de $hs, cambia la línea IdentityFile por:" "In ~/.ssh/config, in the block of $hs, change the IdentityFile line to:")"$'\n'"> IdentityFile $d"
+      else
+        n+=1; paso+=$'\n'"$n. $(L "En ~/.ssh/config, en los bloques de $hs, cambia la línea IdentityFile por:" "In ~/.ssh/config, in the blocks of $hs, change the IdentityFile line to:")"$'\n'"> IdentityFile $d"
+      fi
+      # Prueba con el nombre de cada bloque. Un bloque sin nombre (solo direcciones) no
+      # se muestra: el script nunca escribe sus direcciones.
+      n+=1
+      if (( ${#hn} == 0 )); then
+        paso+=$'\n'"$n. $(L 'Prueba que entra, con la dirección del bloque:' 'Test that it connects, with the address of the block:')"$'\n'"> ssh -o IdentitiesOnly=yes -i $d <$(L dirección address)>"
+      else
+        paso+=$'\n'"$n. $(L 'Prueba que entra:' 'Test that it connects:')"
+        for (( k = 1; k <= ${#hn} && k <= 3; k++ )); do paso+=$'\n'"> ssh -o IdentitiesOnly=yes -i $d ${hn[k]}"; done
+      fi
+    fi
+    if [[ -n $FIRMA_PUB && ${F[i]} == $FIRMA_PUB ]]; then
+      donde='--global '
+      [[ $(git_valor user.signingkey) == (local|worktree)$'\t'* ]] && donde=''
+      n+=1; paso+=$'\n'"$n. $(L "Firma de git: añade $d.pub a GitHub también como \"Signing Key\" y ejecuta:" "git signing: add $d.pub to GitHub also as \"Signing Key\" and run:")"$'\n'"> git config ${donde}user.signingkey $d.pub"
+    fi
+    PASOS_CLAVES+=("$paso")
+  done
+  if (( ${#revisar} )); then
+    local -a rn=(); for i in $revisar; do rn+=("${N[i]}"); done
+    PASOS_CLAVES+=("$(L "$(lista_nombres $rn): ssh la prueba en los servidores sin clave elegida (\"por defecto\"). Si la usas en alguno, sustitúyela allí por ${d:t}. Si no la usas, retírala." "$(lista_nombres $rn): ssh tries it on servers without a chosen key (\"default\"). If you use it on one, replace it there with ${d:t}. If you do not use it, retire it.")")
+  fi
+  local -a ret=($sust $revisar $retirar)
+  if (( ${#ret} )); then
+    paso="$(L 'Al final, retira las claves que ya no uses. Se guardan en ~/.ssh/retiradas, no se borran:' 'At the end, retire the keys that you no longer use. They go to ~/.ssh/retired, they are not deleted:')"
+    local carpeta=$(L retiradas retired)
+    paso+=$'\n'"> cd ~/.ssh"$'\n'"> mkdir -p $carpeta"
+    for i in ${(on)ret}; do
+      if [[ -e ${F[i]%.pub} ]]; then paso+=$'\n'"> mv ${N[i]} ${N[i]}.pub $carpeta/"
+      else paso+=$'\n'"> mv ${N[i]}.pub $carpeta/"; fi
+    done
+    PASOS_CLAVES+=("$paso")
+  fi
+  return 0
 }
 
 # ---------- 4b. Firma de commits de git ----------
-# Qué clave usa git para firmar (es un ajuste distinto de la clave de SSH). Solo lee la
-# configuración de git, las claves públicas y la lista de claves del agente; nunca las
-# claves privadas.
+# Qué clave usa git para firmar. Si es una clave de ~/.ssh, la tabla del paso 4 ya dice
+# su tipo y qué hacer; aquí solo van los avisos propios de la firma. Solo lee la
+# configuración de git, las claves públicas y la lista de claves del agente.
 
 git_valor() {   # git_valor opción -> "ámbito<TAB>valor" (ámbito: system, global, local…)
   local r
   r=$(git config --show-scope --get "$1" 2>/dev/null) && { print -r -- "$r"; return 0 }
   r=$(git config --get "$1" 2>/dev/null) || return 1   # git anterior a 2.26: sin ámbito
   print -r -- "?"$'\t'"$r"
-}
-nombre_ambito() {
-  case $1 in
-    global) L 'global' 'global' ;;
-    local|worktree) L 'este repositorio' 'this repository' ;;
-    system) L 'sistema' 'system' ;;
-    *) L 'git' 'git' ;;
-  esac
-}
-nivel_txt() {   # nivel_txt nivel desc -> frase de estado
-  case $1 in
-    revisar)  L "$2. Curva de 256 bits: la NSA pide revisarla." "$2. 256-bit curve: the NSA asks to review it." ;;
-    debil)    L "$2. Clave débil." "$2. Weak key." ;;
-    temporal) L "$2. Válida como solución temporal." "$2. Valid as a temporary solution." ;;
-    pq)       L "$2. Correcto." "$2. Correct." ;;
-    *)        print -r -- "$2." ;;
-  esac
 }
 
 typeset -g FG_DESC='' FG_NIVEL=''
@@ -914,7 +1094,7 @@ firma_gpg() {   # firma_gpg [id] -> FG_DESC y FG_NIVEL de la clave secreta de GP
 paso_firma_git() {
   command -v git >/dev/null 2>&1 || return 0
   local v firma='' formato='' clave='' amb_clave='' pub='' nombre='' blob='' asf='' donde='--global ' e
-  local -a det=()
+  local d=${CLAVE_DESTINO:-"~/.ssh/id_ecdsa"}
   if v=$(git_valor commit.gpgsign); then firma=${v#*$'\t'}; fi
   if v=$(git_valor gpg.format); then formato=${v#*$'\t'}; fi
   if v=$(git_valor user.signingkey); then clave=${v#*$'\t'}; amb_clave=${v%%$'\t'*}; fi
@@ -925,20 +1105,17 @@ paso_firma_git() {
     d2 "Firma de git: no firmas los commits." "git signing: you do not sign commits."
     return 0
   fi
-  d2 "Firma de git (clave distinta de la de SSH):" "git signing (a key separate from the SSH key):"
-  if [[ ${(L)firma} == true ]]; then det+=("$(L 'Firma automática' 'Automatic signing').")
-  else det+=("$(L 'Solo con git commit -S' 'Only with git commit -S')."); fi
-  local paso_nueva="$(L 'Firma de git con la clave nueva (súbela a GitHub como "Signing Key" y añádela a allowed_signers):' 'git signing with the new key (upload it to GitHub as "Signing Key" and add it to allowed_signers):')"$'\n'"git config ${donde}user.signingkey ~/.ssh/<$(L clave key)>.pub"
+  local paso_clave="$(L "Firma de git: usa $d.pub (súbela a GitHub como \"Signing Key\") y ejecuta:" "git signing: use $d.pub (upload it to GitHub as \"Signing Key\") and run:")"$'\n'"> git config ${donde}user.signingkey $d.pub"
   case $formato in
     ssh)
       if [[ -z $clave ]]; then
-        est WARN "$(L 'Sin user.signingkey: git usa la primera clave del agente.' 'No user.signingkey: git uses the first key of the agent.')"
-        NOTA_FIRMA="$(L 'Firma de git' 'git signing'): ${C_WARN}$(L 'clave sin definir' 'key not set')${C_FIN} ($(L 'paso 4' 'step 4'))."
-        PASOS_CLAVES+=("$(L 'Define la clave de firma:' 'Set the signing key:')"$'\n'"git config --global user.signingkey ~/.ssh/<$(L clave key)>.pub")
+        est WARN "$(L 'Firma de git: no tiene una clave elegida. git usa la primera clave del agente.' 'git signing: no key is chosen. git uses the first key of the agent.')"
+        NOTA_FIRMA="$(L 'Firma de git' 'git signing'): ${C_WARN}$(L 'sin clave elegida' 'no key chosen')${C_FIN} ($(L 'paso 4' 'step 4'))."
+        PASOS_CLAVES+=("$paso_clave")
         return 0
       fi
       if [[ $clave == key::* ]]; then
-        pub="$TMPD/firma.pub"; print -r -- "${clave#key::}" > "$pub"; nombre=$(L 'clave en la configuración' 'key in the configuration')
+        pub="$TMPD/firma.pub"; print -r -- "${clave#key::}" > "$pub"; nombre=$(L 'clave escrita en la configuración de git' 'key written in the git configuration')
       else
         pub=$clave
         [[ $pub == \~/* ]] && pub="$CASA/${pub#\~/}"
@@ -946,64 +1123,65 @@ paso_firma_git() {
         nombre=${pub:t}
       fi
       if [[ ! -e $pub ]]; then
-        est FAIL "$nombre: $(L 'no existe. git no puede hacer commits.' 'does not exist. git cannot make commits.')"
+        est FAIL "$(L "Firma de git: la clave $nombre no existe. git no puede hacer commits." "git signing: the key $nombre does not exist. git cannot make commits.")"
         NOTA_FIRMA="$(L 'Firma de git' 'git signing'): ${C_FAIL}$(L 'la clave no existe' 'the key does not exist')${C_FIN} ($(L 'paso 4' 'step 4'))."
-        PASOS_CLAVES+=("$(L 'Corrige la clave de firma:' 'Correct the signing key:')"$'\n'"git config ${donde}user.signingkey ~/.ssh/<$(L clave key)>.pub")
+        PASOS_CLAVES+=("$paso_clave")
         return 0
       fi
       if [[ $pub != *.pub && $clave != key::* ]]; then
-        est '' "$nombre ($(nombre_ambito "$amb_clave")): $(L 'clave privada sin .pub; el script no la lee.' 'private key without .pub; the script does not read it.')"
+        d2 "Firma de git: con $nombre (sin .pub; el script no lee claves privadas)." "git signing: with $nombre (no .pub; the script does not read private keys)."
         return 0
       fi
-      clasificar_pub "$pub" || { est '' "$nombre: $(L 'no se puede leer.' 'cannot be read.')"; return 0 }
-      case $CL_NIVEL in
-        revisar) e=WARN ;; debil|experimental) e=FAIL ;; temporal|pq) e=OK ;; *) e='' ;;
-      esac
-      est "$e" "$nombre: $CL_DESC ($(nombre_ambito "$amb_clave"))"
-      if [[ $e == (WARN|FAIL) ]]; then
-        NOTA_FIRMA="$(L 'Firma de git' 'git signing'): ${C_WARN}$CL_DESC${C_FIN} ($(L 'paso 4' 'step 4'))."
-        PASOS_CLAVES+=("$paso_nueva")
+      clasificar_pub "$pub" || { d2 "Firma de git: $nombre no se puede leer." "git signing: $nombre cannot be read."; return 0 }
+      if [[ $pub == $FIRMA_PUB && ${pub:h} == $DIR_SSH ]]; then
+        d2 "Firma de git: con ${${pub:t}%.pub} (ver la tabla)." "git signing: with ${${pub:t}%.pub} (see the table)."
+      else
+        case $CL_NIVEL in
+          revisar) e=WARN ;; debil|experimental) e=FAIL ;; temporal|pq) e=OK ;; *) e='' ;;
+        esac
+        est "$e" "$(L 'Firma de git' 'git signing'): $nombre, $CL_DESC."
+        if [[ $e == (WARN|FAIL) ]]; then
+          NOTA_FIRMA="$(L 'Firma de git' 'git signing'): ${C_WARN}$CL_DESC${C_FIN} ($(L 'paso 4' 'step 4'))."
+          PASOS_CLAVES+=("$paso_clave")
+        fi
       fi
       blob=$(awk '{print $2; exit}' "$pub" 2>/dev/null)
       asf=$(git config --get gpg.ssh.allowedSignersFile 2>/dev/null)
-      if [[ -z $asf ]]; then det+=("$(L 'allowed_signers: sin configurar (git log --show-signature no verifica).' 'allowed_signers: not set (git log --show-signature does not verify).')")
+      if [[ -z $asf ]]; then
+        d2 "  Opcional: para comprobar tus firmas en este Mac, git necesita el fichero allowed_signers." "  Optional: to check your signatures on this Mac, git needs the allowed_signers file."
       else
         [[ $asf == \~/* ]] && asf="$CASA/${asf#\~/}"
-        if [[ ! -r $asf ]]; then det+=("$(L 'allowed_signers: el fichero no existe.' 'allowed_signers: the file does not exist.')")
-        elif [[ -n $blob ]] && grep -qF -e "$blob" -- "$asf"; then det+=("$(L 'allowed_signers: incluida.' 'allowed_signers: included.')")
-        else det+=("$(L 'allowed_signers: no incluida.' 'allowed_signers: not included.')"); fi
+        if [[ ! -r $asf ]]; then d2 "  El fichero allowed_signers no existe: git no puede comprobar tus firmas." "  The allowed_signers file does not exist: git cannot check your signatures."
+        elif [[ -n $blob ]] && ! grep -qF -e "$blob" -- "$asf"; then d2 "  La clave no está en allowed_signers: git no puede comprobar tus firmas." "  The key is not in allowed_signers: git cannot check your signatures."; fi
       fi
       # ssh-keygen -Y sign no lee ~/.ssh/config: si la clave tiene contraseña y no está en
       # el agente, la firma la pide o se queda parada sin Terminal.
       if [[ -n $blob && -n ${SSH_AUTH_SOCK:-} ]] && command -v ssh-add >/dev/null 2>&1; then
         local agente rc_ag
         agente=$(ssh-add -L 2>/dev/null); rc_ag=$?
-        if (( rc_ag <= 1 )); then   # 0: hay claves; 1: agente sin claves; 2: sin agente
-          if [[ $agente == *"$blob"* ]]; then det+=("$(L 'Agente: cargada.' 'Agent: loaded.')")
-          else
-            det+=("$(L 'Agente: no cargada.' 'Agent: not loaded.')")
-            PASOS_CLAVES+=("$(L 'Carga la clave de firma en el agente. Sin ella, la firma se para en las herramientas sin Terminal:' 'Load the signing key in the agent. Without it, signing stops in tools without a Terminal:')"$'\n'"ssh-add --apple-load-keychain")
-          fi
+        if (( rc_ag <= 1 )) && [[ $agente != *"$blob"* ]]; then   # 0: hay claves; 1: agente sin claves; 2: sin agente
+          d2 "  La clave no está cargada: git puede pararse al firmar desde apps sin Terminal." "  The key is not loaded: git can stop when it signs from apps without Terminal."
+          PASOS_CLAVES+=("$(L 'Carga tus claves para que git pueda firmar desde cualquier app:' 'Load your keys so that git can sign from any app:')"$'\n'"> ssh-add --apple-load-keychain")
         fi
       fi
       ;;
     openpgp)
       if firma_gpg "$clave"; then
         case $FG_NIVEL in revisar) e=WARN ;; debil) e=FAIL ;; temporal|pq) e=OK ;; *) e='' ;; esac
-        est "$e" "GPG: $FG_DESC"
+        est "$e" "$(L 'Firma de git' 'git signing'): GPG, $FG_DESC."
         if [[ $e == (WARN|FAIL) ]]; then
           NOTA_FIRMA="$(L 'Firma de git' 'git signing'): ${C_WARN}GPG $FG_DESC${C_FIN} ($(L 'paso 4' 'step 4'))."
-          PASOS_CLAVES+=("$(L 'Crea una clave GPG nistp384 y pon su identificador en user.signingkey:' 'Create a nistp384 GPG key and put its ID in user.signingkey:')"$'\n'"gpg --quick-gen-key \"$(L 'Nombre <correo>' 'Name <email>')\" nistp384 sign 2y")
+          PASOS_CLAVES+=("$(L 'Firma de git: crea una clave GPG P-384 y pon su identificador en user.signingkey:' 'git signing: create a GPG P-384 key and put its ID in user.signingkey:')"$'\n'"> gpg --quick-gen-key \"$(L 'Nombre <correo>' 'Name <email>')\" nistp384 sign 2y")
         fi
       else
-        est WARN "$(L 'GPG: no se encuentra la clave secreta o el programa gpg.' 'GPG: the secret key or the gpg program is not found.')"
+        est WARN "$(L 'Firma de git: GPG, no se encuentra la clave o el programa gpg.' 'git signing: GPG, the key or the gpg program is not found.')"
       fi
       ;;
     *)
-      est '' "$(L 'Formato' 'Format') $formato: $(L 'el script no lo revisa.' 'the script does not check it.')"
+      d2 "Firma de git: formato $formato. El script no lo revisa." "git signing: format $formato. The script does not check it."
       ;;
   esac
-  (( ${#det} )) && est '' "${(j: :)det}"
+  return 0
 }
 
 # ---------- 5. Historial ----------
@@ -1611,7 +1789,7 @@ probar_fichero() {   # una línea por servidor: "nombre dirección [puerto]" o s
 # ---------- claves y servidores (--claves) ----------
 
 # Bloques Host de ~/.ssh/config con nombres concretos (sin comodines). Una línea por
-# bloque: el primer nombre que no es una dirección IP (si no hay, "Host, línea N") y el
+# bloque: el primer nombre que no es una dirección IP (si no hay, "Host (línea N)") y el
 # destino para ssh. Solo el fichero principal: los ficheros de Include no se leen.
 hosts_config() {   # -> "nombre<TAB>destino" por bloque Host (nunca una dirección IP como nombre)
   [[ -f $CFG ]] || return 0
@@ -1622,11 +1800,11 @@ hosts_config() {   # -> "nombre<TAB>destino" por bloque Host (nunca una direcci�
          for (i = 1; i <= n; i++) {
            if (a[i] == "" || a[i] ~ /[*?!"]/) continue
            if (destino == "") destino = a[i]
-           if (nombre == "" && a[i] !~ /^[0-9]+(\.[0-9]+){3}$/ && a[i] !~ /:/) nombre = a[i]
+           if (nombre == "" && a[i] !~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ && a[i] !~ /:/) nombre = a[i]
          }
          if (destino == "") next
-         if (nombre == "") nombre = etq " " NR
-         if (!(destino in visto)) { visto[destino] = 1; print nombre "\t" destino } }' etq="$(L 'Host, línea' 'Host, line')" "$CFG"
+         if (nombre == "") nombre = "Host (" etq " " NR ")"
+         if (!(destino in visto)) { visto[destino] = 1; print nombre "\t" destino } }' etq="$(L 'línea' 'line')" "$CFG"
 }
 
 # Qué clave nueva crear, según la lista de firmas que acepta el servidor.

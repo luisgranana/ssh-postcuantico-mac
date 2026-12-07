@@ -72,11 +72,16 @@ WARN /usr/bin/ssh: ecdh-sha2-nistp256 (not post-quantum)
 == 3. Why ==
 Apple setting: apple.conf (in use).
   Asks first for: ecdh-sha2-nistp256 (not post-quantum).
-Your ~/.ssh/config: does not exist.
+Your ~/.ssh/config: no KexAlgorithms lines.
 The first method comes from the system: ecdh-sha2-nistp256 (not post-quantum).
 
 == 4. SSH keys ==
-WARN id_ed25519.pub: Ed25519 (256-bit curve)
+Goal: ECDSA P-384 keys now. ML-DSA when your servers accept them.
+
+     KEY         TYPE         ACTION     USE
+WARN id_ed25519  Ed25519      Replace    github.com, default
+
+Default: ssh tries the key on servers that have no key chosen in ~/.ssh/config.
 
 git signing: you do not sign commits.
 
@@ -90,13 +95,25 @@ SSH keys: 1 to replace (step 4).
 Changes on the Mac: none.
 Next step: run "zsh ssh-postcuantico-mac.sh". The script asks before changing
 anything.
-Then:
-  - Replace the keys with WARN or FAIL of step 4, without hurry. Do not delete
-    the old ones until the new ones work.
-  - Which type each server accepts:
-      zsh ssh-postcuantico-mac.sh --keys
-  - Temporary key:
-      ssh-keygen -t ecdsa -b 384
+Then: replace the keys without hurry. Do not delete any key until the new one
+works.
+  - Before you start, see which key type each server accepts:
+        zsh ssh-postcuantico-mac.sh --keys
+  - Create an ECDSA P-384 key. Set a passphrase when it asks:
+        ssh-keygen -t ecdsa -b 384 -f ~/.ssh/id_ecdsa
+  - Replace id_ed25519 with id_ecdsa:
+      1. Add ~/.ssh/id_ecdsa.pub to github.com. On GitHub, GitLab and similar,
+         you do it on their website, in the SSH keys section.
+      2. In ~/.ssh/config, in the block of github.com, change the IdentityFile
+         line to:
+           IdentityFile ~/.ssh/id_ecdsa
+      3. Test that it connects:
+           ssh -o IdentitiesOnly=yes -i ~/.ssh/id_ecdsa github.com
+  - At the end, retire the keys that you no longer use. They go to
+    ~/.ssh/retired, they are not deleted:
+        cd ~/.ssh
+        mkdir -p retired
+        mv id_ed25519 id_ed25519.pub retired/
 ```
 
 ### List of servers
@@ -179,12 +196,13 @@ The script checks all the ssh programs on the Mac, because all of them read the 
 If your Mac already offers a post-quantum method first, the limit is on the server: it does not support those methods. OpenSSH supports them since version 9.0 (`sntrup761x25519-sha512`) and 9.9 (`mlkem768x25519-sha256`). See "Per-server settings".
 
 **What about SSH keys?**
-Step 4 shows the type of each public key in `~/.ssh`, but the script creates and changes no keys. Keys identify you to the server; the key exchange protects the data of the connection.
+Keys identify you to the server; the key exchange protects the data of the connection. The script creates and changes no keys: step 4 tells you what to do with each one and the Result gives you the commands.
 
-- Ed25519 and ECDSA P-256 use 256-bit curves, which the NSA asks to review. Replace them without hurry.
-- A post-quantum key (`ssh-keygen -t mldsa44-ed25519`) needs OpenSSH 10.6 on your Mac and on the server. Keys of type `ssh-mldsa44-ed25519@openssh.com`, made with earlier test versions, must be created again with 10.6.
-- Until then, an ECDSA P-384 key (`ssh-keygen -t ecdsa -b 384`) or an RSA key of 3072 bits or more works as a temporary solution. `--keys` tells you which type each server of your `~/.ssh/config` accepts, and which keys no `Host` block uses. Do not delete the old key until the new one works: first, test only with the new one (`ssh -o IdentitiesOnly=yes -i ~/.ssh/<new key> <server>`).
-- If you sign git commits with SSH, the signing key is a separate setting (`user.signingkey`). When you change your key, change it too, upload it to GitHub as "Signing Key" and add it to `allowed_signers`. Step 4 tells you which key you sign with.
+- The table of step 4 has one row per key in `~/.ssh`: its type, what to do and what you use it for (the blocks of `~/.ssh/config` that choose it, git signing, or "default" if ssh tries it on any server).
+- **Replace**: you use it and its type should change (Ed25519 and ECDSA P-256 use 256-bit curves, which the NSA asks to review; RSA below 3072 bits is weak). The Result tells you which key to use instead, where to add it, which line to change and how to test it.
+- **Retire**: it is not in `~/.ssh/config`. If you do not use it, the Result tells you how to move it to `~/.ssh/retired`, without deleting it.
+- **Check**: it has a standard name (`id_rsa`, `id_ed25519`…) and ssh tries it on any server, so the script cannot know if you use it.
+- The new key is an ECDSA P-384 key, the temporary solution until your servers accept post-quantum ML-DSA keys (OpenSSH 10.6 on your Mac and on the server). `--keys` tells you which type each server accepts. Do not delete a key until the new one works.
 
 ## Compatibility
 
