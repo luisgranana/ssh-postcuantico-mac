@@ -85,6 +85,8 @@ Default: ssh tries the key on servers that have no key chosen in ~/.ssh/config.
 
 git signing: you do not sign commits.
 
+OK   Old algorithms: your configuration does not force them.
+
 == 5. History ==
 This script has made no changes for your user.
 
@@ -203,6 +205,13 @@ Keys identify you to the server; the key exchange protects the data of the conne
 - **Retire**: it is not in `~/.ssh/config`. If you do not use it, the Result tells you how to move it to `~/.ssh/retired`, without deleting it.
 - **Check**: it has a standard name (`id_rsa`, `id_ed25519`…) and ssh tries it on any server, so the script cannot know if you use it.
 - The new key is an ECDSA P-384 key, the temporary solution until your servers accept post-quantum ML-DSA keys (OpenSSH 10.6 on your Mac and on the server). `--keys` tells you which type each server accepts. Do not delete a key until the new one works.
+
+**Does the GitHub change of 13 January 2027 affect me?**
+On that day, GitHub stops accepting RSA signing with SHA-1 (`ssh-rsa`) and the `diffie-hellman-group-exchange-sha256` key exchange. Your RSA key still works: what matters is how the program signs. OpenSSH signs RSA with SHA-2 from version 7.2, so your Mac is fine.
+
+- The usual problem is a configuration line that replaces the list of algorithms instead of adding to it, for example `PubkeyAcceptedKeyTypes ssh-rsa`: then ssh signs only with SHA-1. With `+` before it (`PubkeyAcceptedAlgorithms +ssh-rsa`) it only adds and breaks nothing. Step 4 checks it in the general configuration and in each `Host` block.
+- `--servers` marks with FAIL ("SHA-1 signing only") the servers that accept only that signature.
+- The script does not check CI or the SSH libraries of other programs (paramiko, JSch, ssh2, Go). Minimum versions according to GitHub for RSA with SHA-2: OpenSSH 7.2, libssh2 1.11.0 and PuTTY 0.82. If you use `https://` with git, it does not affect you.
 
 ## Compatibility
 

@@ -86,6 +86,8 @@ elegida en ~/.ssh/config.
 
 Firma de git: no firmas los commits.
 
+OK   Algoritmos antiguos: tu configuración no obliga a usarlos.
+
 == 5. Historial ==
 Este script no ha hecho cambios en tu usuario.
 
@@ -204,6 +206,13 @@ Las claves sirven para identificarte ante el servidor; el intercambio de claves 
 - **Retirar**: no aparece en `~/.ssh/config`. Si no la usas, el Resultado dice cómo moverla a `~/.ssh/retiradas`, sin borrarla.
 - **Revisar**: tiene un nombre estándar (`id_rsa`, `id_ed25519`…) y ssh la prueba en cualquier servidor, así que el script no puede saber si la usas.
 - La clave nueva es una ECDSA P-384, la solución temporal hasta que tus servidores acepten claves post-cuánticas ML-DSA (OpenSSH 10.6 en tu Mac y en el servidor). `--claves` te dice qué tipo acepta cada servidor. No borres una clave hasta que la nueva funcione.
+
+**¿Me afecta el cambio de GitHub del 13 de enero de 2027?**
+Ese día, GitHub deja de aceptar la firma RSA con SHA-1 (`ssh-rsa`) y el intercambio de claves `diffie-hellman-group-exchange-sha256`. Tu clave RSA sigue sirviendo: lo que cuenta es cómo firma el programa. OpenSSH firma RSA con SHA-2 desde la versión 7.2, así que tu Mac está bien.
+
+- El problema habitual es una línea de configuración que sustituye la lista de algoritmos en vez de añadir, por ejemplo `PubkeyAcceptedKeyTypes ssh-rsa`: así ssh solo firma con SHA-1. Con `+` delante (`PubkeyAcceptedAlgorithms +ssh-rsa`) solo añade y no rompe nada. El paso 4 lo comprueba en la configuración general y en cada bloque `Host`.
+- `--servidores` marca con FAIL ("Solo firma SHA-1") los servidores que solo aceptan esa firma.
+- El script no revisa la CI ni las librerías de SSH de otros programas (paramiko, JSch, ssh2, Go). Versiones mínimas según GitHub para RSA con SHA-2: OpenSSH 7.2, libssh2 1.11.0 y PuTTY 0.82. Si usas `https://` con git, no te afecta.
 
 ## Compatibilidad
 

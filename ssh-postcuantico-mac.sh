@@ -1,5 +1,5 @@
 #!/bin/zsh
-# ssh-postcuantico-mac.sh, versión 2.7.0
+# ssh-postcuantico-mac.sh, versión 2.8.0
 #
 # QUÉ HACE
 #   Revisa cómo protege tu Mac las conexiones SSH: las que usan, por ejemplo, git
@@ -74,6 +74,9 @@
 #      Revisar: ssh la prueba en cualquier servidor; mira si la usas. El
 #      resultado dice los pasos, con los comandos. El script no crea ni cambia
 #      claves.
+#      Al final, si tu configuración obliga a algoritmos antiguos (firma RSA con
+#      SHA-1 o solo intercambios antiguos), en general o en un bloque Host. GitHub
+#      los rechaza desde el 13 de enero de 2027.
 #   5. Historial (solo con --comprobar): cada cambio de este script, con el antes
 #      y el después.
 #   Resultado: opción usada, estado, cambios en el Mac y siguiente paso.
@@ -134,7 +137,7 @@
 #   https://github.com/luisgranana/ssh-postcuantico-mac
 
 # ==== ENGLISH HELP ====
-# ssh-postcuantico-mac.sh, version 2.7.0
+# ssh-postcuantico-mac.sh, version 2.8.0
 #
 # WHAT IT DOES
 #   Checks how your Mac protects SSH connections: those used, for example, by git
@@ -213,6 +216,9 @@
 #      Replace: change it for an ECDSA P-384 key. Retire: you do not use it.
 #      Check: ssh tries it on any server; see if you use it. The result gives
 #      the steps, with the commands. The script creates and changes no keys.
+#      At the end, if your configuration forces old algorithms (RSA signing with
+#      SHA-1 or only old key exchanges), in general or in a Host block. GitHub
+#      rejects them from 13 January 2027.
 #   5. History (only with --check): each change made by this script, before and
 #      after.
 #   Result: option used, status, changes on the Mac and next step.
@@ -286,7 +292,7 @@ emulate zsh
 setopt no_unset pipe_fail
 
 readonly SCRIPT=${0:A}
-readonly VERSION='2.7.0'
+readonly VERSION='2.8.0'
 
 # Marcas que deja en ~/.ssh/config (no cambiar: así se reconocen instalaciones anteriores)
 readonly MARCA='# ssh-postcuantico-mac: línea añadida por ssh-postcuantico-mac.sh (no borrar esta marca a mano)'
@@ -333,6 +339,7 @@ typeset -g QUE_CAMBIO=''      # cambios en el Mac
 typeset -g SIGUIENTE=''       # siguiente paso (puede tener varias líneas)
 typeset -g NOTA_CLAVES=''     # aviso de claves, si hay
 typeset -g NOTA_FIRMA=''      # aviso de la clave de firma de git, si hay
+typeset -g NOTA_ANTIGUOS=''    # aviso de algoritmos antiguos obligados, si hay
 typeset -ga PASOS_CLAVES=()   # pasos sobre claves (después del siguiente paso principal)
 typeset -g PASOS_TITULO=''     # frase tras "Después:" o "Siguiente paso:" en esos pasos
 typeset -gi SIN_FIN=0         # 1 = error o interrupción: no se dice "Siguiente paso: ninguno"
@@ -422,6 +429,7 @@ resultado() {
   fi
   [[ -n $NOTA_CLAVES ]] && di "$NOTA_CLAVES"
   [[ -n $NOTA_FIRMA ]] && di "$NOTA_FIRMA"
+  [[ -n $NOTA_ANTIGUOS ]] && di "$NOTA_ANTIGUOS"
   di "$(L 'Cambios en el Mac' 'Changes on the Mac'): ${QUE_CAMBIO:-$(L ninguno. none.)}"
   local l
   for l in ${(f)SIGUIENTE}; do di "$l"; done
@@ -1184,6 +1192,51 @@ paso_firma_git() {
   return 0
 }
 
+# ---------- 4c. Algoritmos antiguos ----------
+# Revisa la configuración que ssh usa de verdad (ssh -G: no se conecta a nada) para la
+# configuración general y para cada bloque Host. Avisa si obliga a firmar con RSA SHA-1
+# (ssh-rsa) o a usar solo intercambios de claves antiguos. GitHub deja de aceptarlos el
+# 13 de enero de 2027. Una lista sin "+" sustituye la de OpenSSH: es el error típico.
+readonly KEX_ANTIGUOS=',diffie-hellman-group-exchange-sha256,diffie-hellman-group-exchange-sha1,diffie-hellman-group14-sha1,diffie-hellman-group1-sha1,'
+solo_sha1() {   # solo_sha1 lista -> 0 si tiene ssh-rsa y no tiene rsa-sha2-256 ni rsa-sha2-512
+  [[ ",$1," == *,ssh-rsa,* && ",$1," != *,rsa-sha2-256,* && ",$1," != *,rsa-sha2-512,* ]]
+}
+solo_kex_antiguos() {   # solo_kex_antiguos lista -> 0 si todos los métodos son antiguos
+  local m
+  [[ -n $1 ]] || return 1
+  for m in ${(s:,:)1}; do [[ $KEX_ANTIGUOS == *,$m,* ]] || return 1; done
+  return 0
+}
+revisar_antiguos() {
+  local x h dest g sig hk kex
+  local -a fallos=() destinos=("$(L 'Configuración general' 'General configuration')"$'\t'"ssh-postcuantico.invalid")
+  local -A visto=()
+  for x in ${(f)"$(hosts_config)"}; do destinos+=("$x"); done
+  for x in $destinos; do
+    h=${x%%$'\t'*}; dest=${x#*$'\t'}
+    [[ -n ${visto[$h]-} ]] && continue
+    visto[$h]=1
+    g=$("${CLIENTES[1]}" -G -o ProxyJump=none -o ProxyCommand=none "$dest" 2>/dev/null) || continue
+    sig=$(print -r -- "$g" | awk 'tolower($1)=="pubkeyacceptedalgorithms"{print $2; exit}')
+    hk=$(print -r -- "$g" | awk 'tolower($1)=="hostkeyalgorithms"{print $2; exit}')
+    kex=$(print -r -- "$g" | awk 'tolower($1)=="kexalgorithms"{print $2; exit}')
+    solo_sha1 "$sig" && fallos+=("$h: $(L 'con una clave RSA, solo firma con SHA-1 (ssh-rsa).' 'with an RSA key, it signs only with SHA-1 (ssh-rsa).')")
+    solo_sha1 "$hk" && fallos+=("$h: $(L 'solo acepta la clave RSA del servidor con SHA-1.' 'it accepts the RSA key of the server only with SHA-1.')")
+    solo_kex_antiguos "$kex" && fallos+=("$h: $(L 'solo acepta intercambios de claves antiguos.' 'it accepts only old key exchanges.')")
+  done
+  print
+  if (( ${#fallos} == 0 )); then
+    est OK "$(L 'Algoritmos antiguos: tu configuración no obliga a usarlos.' 'Old algorithms: your configuration does not force them.')"
+    return 0
+  fi
+  for x in $fallos; do est FAIL "$x"; done
+  d2 "  GitHub los rechaza desde el 13 de enero de 2027. Una lista sin \"+\" sustituye la de OpenSSH." \
+     "  GitHub rejects them from 13 January 2027. A list without \"+\" replaces the OpenSSH list."
+  NOTA_ANTIGUOS="$(L 'Algoritmos antiguos' 'Old algorithms'): ${C_FAIL}$(L 'tu configuración los obliga' 'your configuration forces them')${C_FIN} ($(L 'paso 4' 'step 4'))."
+  PASOS_CLAVES=("$(L 'Quita la línea que limita los algoritmos, o pon "+" delante de su lista para añadir en vez de sustituir. Para encontrarla:' 'Remove the line that limits the algorithms, or put "+" before its list to add instead of replace. To find it:')"$'\n'"> grep -niE 'ssh-rsa|group-exchange|group1-|group14-sha1' ~/.ssh/config"$'\n'"$(L 'Si no sale nada, está en /etc/ssh/ssh_config o en /etc/ssh/ssh_config.d (pide ayuda al administrador del Mac).' 'If nothing comes out, it is in /etc/ssh/ssh_config or in /etc/ssh/ssh_config.d (ask the administrator of the Mac for help).')" $PASOS_CLAVES)
+  return 0
+}
+
 # ---------- 5. Historial ----------
 
 lineas_kex() {   # líneas KexAlgorithms de un fichero, con número (solo nombres de métodos)
@@ -1449,7 +1502,7 @@ deshacer() {
 
 typeset -gi N_INVALIDA=0
 # Servidores por estado (solo el nombre que eligió el usuario)
-typeset -ga S_CORRECTO S_MAC_PQ S_MAC_HOST S_TEMPORAL S_REVISAR S_SIN_CONEXION K_CAMBIAR K_SERVIDOR
+typeset -ga S_CORRECTO S_MAC_PQ S_MAC_HOST S_TEMPORAL S_REVISAR S_SIN_CONEXION K_CAMBIAR K_SERVIDOR S_SHA1 S_FALLO_SHA1 S_WARN_A_FAIL
 
 # Una sola conexión, sin iniciar sesión:
 # - sin ningún método de autenticación (no se ofrece ninguna clave ni contraseña);
@@ -1643,9 +1696,20 @@ probar_uno() {   # solo muestra el nombre elegido, nunca la dirección
   local hk_txt ak_txt bits=''
   [[ $m_hk == (rsa-sha2-*|ssh-rsa) ]] && bits=$(bits_rsa_servidor "$destino" "$puerto")
   hk_txt=$(corto_clave "$m_hk" "$bits")
-  if [[ $m_sig == (rsa-sha2-*|ssh-rsa) ]]; then ak_txt='RSA-3072+'
+  if [[ $m_sig == rsa-sha2-* ]]; then ak_txt='RSA-3072+'
+  elif [[ $m_sig == ssh-rsa ]]; then ak_txt='RSA-SHA1'
   elif [[ -n $m_sig ]]; then ak_txt=$(corto_clave "$m_sig")
   else ak_txt='?'; fi
+  [[ $m_hk == ssh-rsa ]] && hk_txt='RSA-SHA1'
+  # Firma RSA solo con SHA-1 (ssh-rsa): GitHub la retira el 13 de enero de 2027 y es
+  # débil. Pasa a FAIL; sale en el resumen como un fallo y en "Depende del servidor".
+  if [[ $m_sig == ssh-rsa || $m_hk == ssh-rsa ]]; then
+    notas+=("$(L 'Solo firma SHA-1' 'SHA-1 signing only')")
+    S_SHA1+=("$etiqueta")
+    if [[ $est == OK ]]; then S_CORRECTO=(${S_CORRECTO:#${(b)etiqueta}}); S_FALLO_SHA1+=("$etiqueta")
+    elif [[ $est == WARN ]]; then S_WARN_A_FAIL+=("$etiqueta"); fi   # sigue en su lista: sus pasos valen
+    est=FAIL
+  fi
 
   fila "$etiqueta" "$est" "$(corto_kex $kex)" "$hk_txt" "$ak_txt" $notas
 }
@@ -1676,12 +1740,13 @@ leyenda_tabla() {
 
 resumen_servidores() {
   leyenda_tabla
-  local -i total=$(( ${#S_CORRECTO} + ${#S_MAC_PQ} + ${#S_MAC_HOST} + ${#S_TEMPORAL} + ${#S_REVISAR} + ${#S_SIN_CONEXION} + N_INVALIDA ))
+  local -i total=$(( ${#S_CORRECTO} + ${#S_MAC_PQ} + ${#S_MAC_HOST} + ${#S_TEMPORAL} + ${#S_REVISAR} + ${#S_FALLO_SHA1} + ${#S_SIN_CONEXION} + N_INVALIDA ))
   local -a partes=() pasos=()
   (( ${#S_CORRECTO} ))     && partes+=("OK: ${#S_CORRECTO}")
-  local -i warn=$(( ${#S_MAC_PQ} + ${#S_MAC_HOST} + ${#S_TEMPORAL} ))
+  local -i warn=$(( ${#S_MAC_PQ} + ${#S_MAC_HOST} + ${#S_TEMPORAL} - ${#S_WARN_A_FAIL} ))
   (( warn ))               && partes+=("WARN: $warn")
-  (( ${#S_REVISAR} ))      && partes+=("FAIL: ${#S_REVISAR}")
+  local -i fail=$(( ${#S_REVISAR} + ${#S_FALLO_SHA1} + ${#S_WARN_A_FAIL} ))
+  (( fail ))               && partes+=("FAIL: $fail")
   (( ${#S_SIN_CONEXION} + N_INVALIDA )) && partes+=("ERR: $(( ${#S_SIN_CONEXION} + N_INVALIDA ))")
   (( ${#K_CAMBIAR} ))      && partes+=("$(L 'Claves para cambiar' 'Keys to replace'): ${#K_CAMBIAR}")
   local resumen
@@ -1704,6 +1769,7 @@ resumen_servidores() {
   local -a srv=($S_REVISAR $S_TEMPORAL)
   (( ${#srv} )) && otros+=("$(L "Hace falta OpenSSH 9.0 o posterior en: $(lista_nombres $srv). Instala las actualizaciones." "OpenSSH 9.0 or later is necessary on: $(lista_nombres $srv). Install the updates.")")
   (( ${#K_SERVIDOR} )) && otros+=("$(L "Solo aceptan claves de 256 bits: $(lista_nombres $K_SERVIDOR)." "They accept only 256-bit keys: $(lista_nombres $K_SERVIDOR).")")
+  (( ${#S_SHA1} )) && otros+=("$(L "Solo firman con RSA SHA-1, que es débil y GitHub retira el 13 de enero de 2027: $(lista_nombres $S_SHA1). Hace falta OpenSSH 7.2 o posterior en el servidor." "They sign only with RSA SHA-1, which is weak and GitHub removes on 13 January 2027: $(lista_nombres $S_SHA1). OpenSSH 7.2 or later is necessary on the server.")")
   local p
   if (( ${#tu} )); then
     pasos+=("$(L 'Lo haces tú:' 'You do it:')")
@@ -2066,6 +2132,7 @@ paso_orden
 paso_porque
 paso_claves
 paso_firma_git
+revisar_antiguos
 [[ $modo == --comprobar ]] && paso_historial
 
 # Aviso: líneas por servidor que no tienen efecto (por ejemplo, con la línea de una

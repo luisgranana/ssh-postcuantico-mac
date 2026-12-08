@@ -1,5 +1,11 @@
 # Cambios
 
+## 2.8.0 (2026-12-08)
+
+- Paso 4: comprueba si tu configuración obliga a algoritmos que GitHub retira el 13 de enero de 2027: firma RSA solo con SHA-1 (`ssh-rsa`, por ejemplo con `PubkeyAcceptedKeyTypes ssh-rsa` sin `+`) o solo intercambios de claves antiguos (`diffie-hellman-group-exchange-sha256`). Lo mira con `ssh -G` (no se conecta a nada) en la configuración general y en cada bloque `Host`, así que también ve los `Include` y los ficheros del sistema. Si hay algo, sale FAIL y el Resultado dice cómo encontrar la línea.
+- `--servidores`: los servidores que solo firman con RSA SHA-1 salen como FAIL, con "RSA-SHA1" en la tabla y la nota "Solo firma SHA-1".
+- README: pregunta sobre el cambio de GitHub de enero de 2027.
+
 ## 2.7.0 (2026-12-07)
 
 - Paso 4 más sencillo, para personas que no son expertas en criptografía. Una tabla con una fila por clave: estado, tipo, qué hacer (Sustituir, Retirar o Revisar) y para qué la usas (los bloques `Host` de `~/.ssh/config` que la eligen, la firma de git, o "por defecto" si ssh la prueba en cualquier servidor).
