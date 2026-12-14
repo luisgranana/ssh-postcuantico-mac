@@ -1,5 +1,17 @@
 # Cambios
 
+## 2.9.0 (2026-12-14)
+
+Criterio nuevo: entre la NSA (CNSA 2.0) y ENISA (ACM v3, diciembre de 2026), el script sigue el más estricto.
+
+- Mejora: también pone primero el cifrado AES-256-GCM (`Ciphers ^aes256-gcm@openssh.com`). Los demás cifrados siguen disponibles. El paso 2 dice el primer cifrado de cada ssh.
+- Mejora: si tu ssh admite `mlkem1024nistp384-sha384` (ML-KEM-1024 con P-384), va el primero, antes de `mlkem768x25519-sha256`. El script lo mira con `ssh -Q kex`.
+- Si la mejora de una versión anterior está aplicada, el script lo dice y da los comandos para ponerla al día (`--deshacer` y el modo guiado).
+- Firma de git: ENISA pide claves distintas para entrar en servidores y para firmar. Si git firma con una clave con la que también entras en servidores, el paso 4 sale WARN y el Resultado dice cómo crear `~/.ssh/id_ecdsa_firma` (ECDSA P-384) solo para firmar. Si ya la tienes, la usa.
+- Paso 4: `diffie-hellman-group14-sha256` (2048 bits) cuenta como algoritmo antiguo, porque ENISA ya no lo acepta.
+- El paso para retirar las claves antiguas va siempre el último, después de cambiar la clave de firma.
+- `--deshacer` quita también la línea `Ciphers` del script.
+
 ## 2.8.0 (2026-12-08)
 
 - Paso 4: comprueba si tu configuración obliga a algoritmos que GitHub retira el 13 de enero de 2027: firma RSA solo con SHA-1 (`ssh-rsa`, por ejemplo con `PubkeyAcceptedKeyTypes ssh-rsa` sin `+`) o solo intercambios de claves antiguos (`diffie-hellman-group-exchange-sha256`). Lo mira con `ssh -G` (no se conecta a nada) en la configuración general y en cada bloque `Host`, así que también ve los `Include` y los ficheros del sistema. Si hay algo, sale FAIL y el Resultado dice cómo encontrar la línea.

@@ -21,9 +21,10 @@ A few lines at the end of `~/.ssh/config`, which ssh reads before the Apple sett
 ```
 Match all
   KexAlgorithms ^mlkem768x25519-sha256,sntrup761x25519-sha512
+  Ciphers ^aes256-gcm@openssh.com
 ```
 
-The `^` puts those methods first. The others stay available, so old servers keep working. Because the lines go at the end, the `Host` blocks you have before them still decide for their servers (see "Per-server settings"). The script picks the line according to the methods your ssh supports, tests it before writing it and verifies the result.
+The `^` puts those methods first. If your ssh supports `mlkem1024nistp384-sha384` (ML-KEM-1024 with P-384), the script puts it first. The second line puts the AES-256-GCM cipher first. Criterion: the stricter of the NSA (CNSA 2.0) and ENISA (ACM v3). The others stay available, so old servers keep working. Because the lines go at the end, the `Host` blocks you have before them still decide for their servers (see "Per-server settings"). The script picks the line according to the methods your ssh supports, tests it before writing it and verifies the result.
 
 ## Installation
 
@@ -68,6 +69,8 @@ macOS 27.2.1
 
 == 2. First method ==
 WARN /usr/bin/ssh: ecdh-sha2-nistp256 (not post-quantum)
+WARN /usr/bin/ssh, cipher: chacha20-poly1305@openssh.com (better:
+     aes256-gcm@openssh.com)
 
 == 3. Why ==
 Apple setting: apple.conf (in use).
@@ -94,6 +97,7 @@ This script has made no changes for your user.
 Option: --check (read only)
 Key exchange: not post-quantum. It can be improved.
 SSH keys: 1 to replace (step 4).
+Cipher: it can be improved (AES-256-GCM first, step 2).
 Changes on the Mac: none.
 Next step: run "zsh ssh-postcuantico-mac.sh". The script asks before changing
 anything.
@@ -204,10 +208,14 @@ Keys identify you to the server; the key exchange protects the data of the conne
 - **Replace**: you use it and its type should change (Ed25519 and ECDSA P-256 use 256-bit curves, which the NSA asks to review; RSA below 3072 bits is weak). The Result tells you which key to use instead, where to add it, which line to change and how to test it.
 - **Retire**: it is not in `~/.ssh/config`. If you do not use it, the Result tells you how to move it to `~/.ssh/retired`, without deleting it.
 - **Check**: it has a standard name (`id_rsa`, `id_ed25519`…) and ssh tries it on any server, so the script cannot know if you use it.
+- **git signing**: ENISA asks for one key to log in to servers and another one to sign. If git signs with a key that you also use to log in to servers, step 4 shows WARN and the Result tells you how to create `~/.ssh/id_ecdsa_firma` (ECDSA P-384) and use it only for signing. Keep the old key on GitHub as "Signing Key": GitHub uses it to check the old commits.
 - The new key is an ECDSA P-384 key, the temporary solution until your servers accept post-quantum ML-DSA keys (OpenSSH 10.6 on your Mac and on the server). `--keys` tells you which type each server accepts. Do not delete a key until the new one works.
 
+**Why AES-256-GCM and not ChaCha20-Poly1305?**
+ChaCha20-Poly1305 has no published attack. But ENISA recommends AES-256 with GCM and does not include ChaCha20 in its list, and the NSA (CNSA 2.0) asks for AES-256-GCM. The script follows the stricter criterion. ChaCha20 stays available for servers that do not support AES-256-GCM.
+
 **Does the GitHub change of 13 January 2027 affect me?**
-On that day, GitHub stops accepting RSA signing with SHA-1 (`ssh-rsa`) and the `diffie-hellman-group-exchange-sha256` key exchange. Your RSA key still works: what matters is how the program signs. OpenSSH signs RSA with SHA-2 from version 7.2, so your Mac is fine.
+On that day, GitHub stops accepting RSA signing with SHA-1 (`ssh-rsa`) and the `diffie-hellman-group-exchange-sha256` key exchange. The script also marks `diffie-hellman-group14-sha256` (2048 bits) as old, because ENISA no longer accepts it. Your RSA key still works: what matters is how the program signs. OpenSSH signs RSA with SHA-2 from version 7.2, so your Mac is fine.
 
 - The usual problem is a configuration line that replaces the list of algorithms instead of adding to it, for example `PubkeyAcceptedKeyTypes ssh-rsa`: then ssh signs only with SHA-1. With `+` before it (`PubkeyAcceptedAlgorithms +ssh-rsa`) it only adds and breaks nothing. Step 4 checks it in the general configuration and in each `Host` block.
 - `--servers` marks with FAIL ("SHA-1 signing only") the servers that accept only that signature.

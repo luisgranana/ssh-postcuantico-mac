@@ -21,9 +21,10 @@ Unas líneas al final de `~/.ssh/config`, que ssh lee antes que el ajuste de App
 ```
 Match all
   KexAlgorithms ^mlkem768x25519-sha256,sntrup761x25519-sha512
+  Ciphers ^aes256-gcm@openssh.com
 ```
 
-El `^` pone esos métodos primero. Como van al final, los bloques `Host` que tengas antes siguen mandando para sus servidores (ver "Ajustes por servidor"). Los demás siguen disponibles, así que los servidores antiguos siguen funcionando. El script elige la línea según los métodos que admite tu versión de ssh, la prueba antes de escribirla y verifica el resultado.
+El `^` pone esos métodos primero. Si tu ssh admite `mlkem1024nistp384-sha384` (ML-KEM-1024 con P-384), el script lo pone el primero. La segunda línea pone primero el cifrado AES-256-GCM. Criterio: el más estricto de la NSA (CNSA 2.0) y de ENISA (ACM v3). Como van al final, los bloques `Host` que tengas antes siguen mandando para sus servidores (ver "Ajustes por servidor"). Los demás siguen disponibles, así que los servidores antiguos siguen funcionando. El script elige la línea según los métodos que admite tu versión de ssh, la prueba antes de escribirla y verifica el resultado.
 
 ## Instalación
 
@@ -68,6 +69,8 @@ macOS 27.2.1
 
 == 2. Primer método ==
 WARN /usr/bin/ssh: ecdh-sha2-nistp256 (no post-cuántico)
+WARN /usr/bin/ssh, cifrado: chacha20-poly1305@openssh.com (mejor:
+     aes256-gcm@openssh.com)
 
 == 3. Por qué ==
 Ajuste de Apple: apple.conf (en uso).
@@ -95,6 +98,7 @@ Este script no ha hecho cambios en tu usuario.
 Opción: --comprobar (solo lectura)
 Intercambio de claves: no post-cuántico. Se puede mejorar.
 Claves SSH: 1 para cambiar (paso 4).
+Cifrado: se puede mejorar (AES-256-GCM primero, paso 2).
 Cambios en el Mac: ninguno.
 Siguiente paso: ejecuta "zsh ssh-postcuantico-mac.sh". El script pide permiso
 antes de cambiar.
@@ -205,10 +209,14 @@ Las claves sirven para identificarte ante el servidor; el intercambio de claves 
 - **Sustituir**: la usas y es de un tipo que conviene cambiar (Ed25519 y ECDSA P-256 usan curvas de 256 bits, que la NSA pide revisar; RSA de menos de 3072 bits es débil). El Resultado dice qué clave usar en su lugar, dónde añadirla, qué línea cambiar y cómo probarla.
 - **Retirar**: no aparece en `~/.ssh/config`. Si no la usas, el Resultado dice cómo moverla a `~/.ssh/retiradas`, sin borrarla.
 - **Revisar**: tiene un nombre estándar (`id_rsa`, `id_ed25519`…) y ssh la prueba en cualquier servidor, así que el script no puede saber si la usas.
+- **Firma de git**: ENISA pide una clave para entrar en servidores y otra para firmar. Si git firma con una clave con la que también entras en servidores, el paso 4 sale WARN y el Resultado dice cómo crear `~/.ssh/id_ecdsa_firma` (ECDSA P-384) y usarla solo para firmar. Deja la clave anterior en GitHub como "Signing Key": GitHub la usa para comprobar los commits antiguos.
 - La clave nueva es una ECDSA P-384, la solución temporal hasta que tus servidores acepten claves post-cuánticas ML-DSA (OpenSSH 10.6 en tu Mac y en el servidor). `--claves` te dice qué tipo acepta cada servidor. No borres una clave hasta que la nueva funcione.
 
+**¿Por qué AES-256-GCM y no ChaCha20-Poly1305?**
+ChaCha20-Poly1305 no tiene ningún ataque publicado. Pero ENISA recomienda AES-256 con GCM y no incluye ChaCha20 en su lista, y la NSA (CNSA 2.0) pide AES-256-GCM. El script sigue el criterio más estricto. ChaCha20 sigue disponible para los servidores que no admiten AES-256-GCM.
+
 **¿Me afecta el cambio de GitHub del 13 de enero de 2027?**
-Ese día, GitHub deja de aceptar la firma RSA con SHA-1 (`ssh-rsa`) y el intercambio de claves `diffie-hellman-group-exchange-sha256`. Tu clave RSA sigue sirviendo: lo que cuenta es cómo firma el programa. OpenSSH firma RSA con SHA-2 desde la versión 7.2, así que tu Mac está bien.
+Ese día, GitHub deja de aceptar la firma RSA con SHA-1 (`ssh-rsa`) y el intercambio de claves `diffie-hellman-group-exchange-sha256`. El script también marca como antiguo `diffie-hellman-group14-sha256` (2048 bits), que ENISA ya no acepta. Tu clave RSA sigue sirviendo: lo que cuenta es cómo firma el programa. OpenSSH firma RSA con SHA-2 desde la versión 7.2, así que tu Mac está bien.
 
 - El problema habitual es una línea de configuración que sustituye la lista de algoritmos en vez de añadir, por ejemplo `PubkeyAcceptedKeyTypes ssh-rsa`: así ssh solo firma con SHA-1. Con `+` delante (`PubkeyAcceptedAlgorithms +ssh-rsa`) solo añade y no rompe nada. El paso 4 lo comprueba en la configuración general y en cada bloque `Host`.
 - `--servidores` marca con FAIL ("Solo firma SHA-1") los servidores que solo aceptan esa firma.

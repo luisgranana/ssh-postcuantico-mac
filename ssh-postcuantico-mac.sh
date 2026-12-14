@@ -1,5 +1,5 @@
 #!/bin/zsh
-# ssh-postcuantico-mac.sh, versión 2.8.0
+# ssh-postcuantico-mac.sh, versión 2.9.0
 #
 # QUÉ HACE
 #   Revisa cómo protege tu Mac las conexiones SSH: las que usan, por ejemplo, git
@@ -19,8 +19,9 @@
 #   En algunos Mac, un ajuste de Apple (/etc/ssh/crypto.conf) pone primero un
 #   método no post-cuántico. Ocurre, por ejemplo, en Mac que vienen de fábrica con
 #   macOS 26. Algunos Mac antiguos que se han ido actualizando no tienen ese
-#   ajuste. Ejecuta --comprobar para ver tu caso. La mejora es una línea al final
-#   de tu ~/.ssh/config.
+#   ajuste. Ejecuta --comprobar para ver tu caso. La mejora son unas líneas al
+#   final de tu ~/.ssh/config: post-cuánticos primero y cifrado AES-256-GCM
+#   primero.
 #
 # CÓMO SE USA (en Terminal, en la carpeta del script)
 #   zsh ssh-postcuantico-mac.sh
@@ -61,8 +62,11 @@
 #      la 9.9. El script no juzga si una versión es "la última": Apple puede
 #      corregir fallos sin cambiar el número de versión. Para saber si tu Mac está
 #      al día, usa --actualizaciones.
-#   2. Primer método: el método que tu Mac ofrece primero a los servidores. Es el
-#      resultado que importa.
+#   2. Primer método: el intercambio de claves que tu Mac ofrece primero a los
+#      servidores. Es el resultado que importa. Debajo, el primer cifrado: lo
+#      mejor es AES-256-GCM. La mejora pone primero el post-cuántico más fuerte
+#      que admite tu ssh (ML-KEM-1024 con P-384 si lo tiene) y AES-256-GCM.
+#      Criterio: el más estricto de la NSA y de ENISA.
 #   3. Por qué: las dos cosas que deciden el orden. Primero, el ajuste de Apple
 #      (si existe, qué pide y si ssh lo usa). Después, las líneas de tu
 #      ~/.ssh/config, que ssh lee antes. "Manual" significa que la línea no la
@@ -137,7 +141,7 @@
 #   https://github.com/luisgranana/ssh-postcuantico-mac
 
 # ==== ENGLISH HELP ====
-# ssh-postcuantico-mac.sh, version 2.8.0
+# ssh-postcuantico-mac.sh, version 2.9.0
 #
 # WHAT IT DOES
 #   Checks how your Mac protects SSH connections: those used, for example, by git
@@ -159,8 +163,9 @@
 #   On some Macs, an Apple setting (/etc/ssh/crypto.conf) puts a method that is
 #   not post-quantum first. This happens, for example, on Macs that shipped with
 #   macOS 26. Some older Macs that were upgraded over time do not have that
-#   setting. Run --check to see your case. The improvement is one line at the end
-#   of ~/.ssh/config.
+#   setting. Run --check to see your case. The improvement is a few lines at the
+#   end of ~/.ssh/config: post-quantum methods first and the AES-256-GCM cipher
+#   first.
 #
 # HOW TO USE IT (in Terminal, in the script's folder)
 #   zsh ssh-postcuantico-mac.sh
@@ -203,8 +208,11 @@
 #      and mlkem768x25519-sha256 since 9.9. The script does not judge whether a
 #      version is "the latest": Apple can fix bugs without changing the version
 #      number. To know whether your Mac is up to date, use --updates.
-#   2. First method: the method your Mac offers first to servers. This is the
-#      result that matters.
+#   2. First method: the key exchange your Mac offers first to servers. This is
+#      the result that matters. Below it, the first cipher: the best one is
+#      AES-256-GCM. The improvement puts first the strongest post-quantum method
+#      that your ssh supports (ML-KEM-1024 with P-384 if it has it) and
+#      AES-256-GCM. Criterion: the stricter of the NSA and ENISA.
 #   3. Why: the two things that decide the order. First, the Apple setting
 #      (whether it exists, what it asks for and whether ssh uses it). Then, the
 #      lines of your ~/.ssh/config, which ssh reads first. "Manual" means that
@@ -282,7 +290,7 @@
 # temporal propia en $TMPDIR que se borra al salir.
 # Códigos de salida: 0 correcto (aplicado, ya estaba o no hacía falta); 1 no aplicado o la
 # verificación posterior falló (y se dejó todo como estaba); 2 error de uso o de entorno.
-# La línea se añade al final, dentro de "Match all": así los bloques Host anteriores
+# Las líneas se añaden al final, dentro de "Match all": así los bloques Host anteriores
 # siguen mandando (ssh usa el primer valor que encuentra para cada opción).
 # Textos de salida: reglas de ASD-STE100 adaptadas al español; en inglés, ASD-STE100.
 # Herramientas: en macOS (BSD) las opciones van antes de los operandos; el patrón de grep y
@@ -292,7 +300,7 @@ emulate zsh
 setopt no_unset pipe_fail
 
 readonly SCRIPT=${0:A}
-readonly VERSION='2.8.0'
+readonly VERSION='2.9.0'
 
 # Marcas que deja en ~/.ssh/config (no cambiar: así se reconocen instalaciones anteriores)
 readonly MARCA='# ssh-postcuantico-mac: línea añadida por ssh-postcuantico-mac.sh (no borrar esta marca a mano)'
@@ -303,6 +311,14 @@ readonly PREFIJO_BAK_ANTIGUO='config.bak-pqkex-'
 readonly ALG_MLKEM='mlkem768x25519-sha256'
 readonly ALG_SNTRUP='sntrup761x25519-sha512'
 readonly ALG_SNTRUP_OLD='sntrup761x25519-sha512@openssh.com'
+# Orden de los post-cuánticos, del más fuerte al más débil. Criterio: el más estricto de
+# la NSA y de ENISA. ML-KEM-1024 con P-384 primero (ENISA recomienda el ML-KEM más grande;
+# la NSA pide evitar curvas de 256 bits). Siempre híbridos (ENISA lo exige). Solo se usan
+# los que admiten todos los ssh del Mac.
+readonly -a ORDEN_PQ=(mlkem1024nistp384-sha384 mlkem768x25519-sha256 mlkem768nistp256-sha256 sntrup761x25519-sha512 sntrup761x25519-sha512@openssh.com)
+# Cifrado primero: AES-256-GCM (ENISA: AES-256 y GCM recomendados, ChaCha20 no está en su
+# lista; CNSA 2.0 de la NSA: AES-256-GCM).
+readonly ALG_CIFRADO='aes256-gcm@openssh.com'
 readonly HOST_PRUEBA='comprobacion-postcuantico.invalid'   # nunca se conecta: solo para ssh -G
 
 # ---------- idioma ----------
@@ -339,8 +355,10 @@ typeset -g QUE_CAMBIO=''      # cambios en el Mac
 typeset -g SIGUIENTE=''       # siguiente paso (puede tener varias líneas)
 typeset -g NOTA_CLAVES=''     # aviso de claves, si hay
 typeset -g NOTA_FIRMA=''      # aviso de la clave de firma de git, si hay
+typeset -g NOTA_CIFRADO=''     # aviso del cifrado, si se puede mejorar
 typeset -g NOTA_ANTIGUOS=''    # aviso de algoritmos antiguos obligados, si hay
 typeset -ga PASOS_CLAVES=()   # pasos sobre claves (después del siguiente paso principal)
+typeset -g PASO_RETIRAR=''     # paso para retirar claves antiguas: siempre el último
 typeset -g PASOS_TITULO=''     # frase tras "Después:" o "Siguiente paso:" en esos pasos
 typeset -gi SIN_FIN=0         # 1 = error o interrupción: no se dice "Siguiente paso: ninguno"
 typeset -g ETQ_ESTADO=$(L Estado Status)   # etiqueta de la línea de estado
@@ -428,12 +446,14 @@ resultado() {
     di "$ETQ_ESTADO: ${c}$ESTADO${c:+$C_FIN}"
   fi
   [[ -n $NOTA_CLAVES ]] && di "$NOTA_CLAVES"
+  [[ -n $NOTA_CIFRADO ]] && di "$NOTA_CIFRADO"
   [[ -n $NOTA_FIRMA ]] && di "$NOTA_FIRMA"
   [[ -n $NOTA_ANTIGUOS ]] && di "$NOTA_ANTIGUOS"
   di "$(L 'Cambios en el Mac' 'Changes on the Mac'): ${QUE_CAMBIO:-$(L ninguno. none.)}"
   local l
   for l in ${(f)SIGUIENTE}; do di "$l"; done
   [[ -z $SIGUIENTE ]] && (( ${#PASOS_CLAVES} == 0 && ! SIN_FIN )) && di "$(L 'Siguiente paso: ninguno.' 'Next step: none.')"
+  [[ -n $PASO_RETIRAR ]] && PASOS_CLAVES+=("$PASO_RETIRAR") && PASO_RETIRAR=''
   if (( ${#PASOS_CLAVES} )); then
     local cab
     if [[ -n $SIGUIENTE ]]; then cab=$(L 'Después:' 'Then:'); else cab=$(L 'Siguiente paso:' 'Next step:'); fi
@@ -482,6 +502,7 @@ trap 'print; [[ -n $BAK_EN_CURSO ]] && rm -f -- "$BAK_EN_CURSO"; BAK_EN_CURSO=""
       SIN_FIN=1; ESTADO=$(L "interrumpido." "interrupted."); print -u2 "$(L "Interrumpido. No hay cambios." "Interrupted. No changes.")"; exit 2' INT TERM HUP
 
 es_pq() { [[ $1 == (mlkem|sntrup)* ]] }   # cualquier método post-cuántico (híbrido) de OpenSSH
+estado_kex() { if (( ESTADO_OK )); then L 'post-cuántico.' 'post-quantum.'; else L 'no post-cuántico.' 'not post-quantum.'; fi }
 tipo()  { if es_pq "$1"; then L 'post-cuántico' 'post-quantum'; else L 'no post-cuántico' 'not post-quantum'; fi }
 
 preguntar_si() {   # 0 si la respuesta empieza por s/S/y/Y
@@ -533,7 +554,20 @@ lista_kex() {   # métodos en el orden en que los ofrece un ssh
   "$bin" "$@" -G "$HOST_PRUEBA" 2>/dev/null | awk 'tolower($1)=="kexalgorithms"{print $2; exit}'
 }
 
-pq_admitidos() { "$1" -Q kex 2>/dev/null | grep -xF -e "$ALG_MLKEM" -e "$ALG_SNTRUP" -e "$ALG_SNTRUP_OLD" }
+pq_admitidos() { "$1" -Q kex 2>/dev/null | grep -xF -e${^ORDEN_PQ} }
+
+primer_cifrado() {   # primer cifrado que ofrece un ssh
+  local bin=$1; shift
+  "$bin" "$@" -G "$HOST_PRUEBA" 2>/dev/null | awk 'tolower($1)=="ciphers"{split($2, a, ","); print a[1]; exit}'
+}
+cifrado_admitido() { "$1" -Q cipher 2>/dev/null | grep -qxF -- "$ALG_CIFRADO" }
+
+cifrado_con() {   # primer cifrado con ese fichero como ~/.ssh/config (más la config del sistema)
+  local f=$1 bin=${2:-${CLIENTES[1]}} tmp
+  tmp=$(mktemp "$TMPD/t.XXXXXX") || return 1
+  { [[ -s $f ]] && cat -- "$f"; print; print 'Match all'; print 'Include /etc/ssh/ssh_config' } > "$tmp"
+  primer_cifrado "$bin" -F "$tmp"
+}
 
 efectivo_con() {   # orden con ese fichero como ~/.ssh/config (más la config del sistema)
   local f=$1 bin=${2:-${CLIENTES[1]}} tmp
@@ -647,12 +681,13 @@ paso_mac() {
 
 # ---------- 2. Primer método ----------
 
-typeset -g ESTADO_OK=0
+typeset -g ESTADO_OK=0     # 1 = todos los ssh ofrecen primero un intercambio post-cuántico
+typeset -g CIFRADO_OK=1   # 1 = todos los ssh que admiten AES-256-GCM lo ofrecen primero
 
 paso_orden() {
   titulo "2. $(L 'Primer método' 'First method')"
   local bin lista primero motivo
-  ESTADO_OK=1
+  ESTADO_OK=1; CIFRADO_OK=1
   for bin in $CLIENTES; do
     lista=$(lista_kex "$bin") || lista=''
     if [[ -z $lista ]]; then
@@ -666,6 +701,15 @@ paso_orden() {
     else
       est WARN "$bin: $primero ($(tipo "$primero"))"
       ESTADO_OK=0
+    fi
+    # Cifrado: AES-256-GCM primero, si este ssh lo admite
+    if cifrado_admitido "$bin"; then
+      primero=$(primer_cifrado "$bin")
+      if [[ $primero == $ALG_CIFRADO ]]; then est OK "$bin, $(L cifrado cipher): $primero"
+      else
+        est WARN "$bin, $(L cifrado cipher): ${primero:-$(L 'sin dato' 'no data')} ($(L 'mejor' 'better'): $ALG_CIFRADO)"; CIFRADO_OK=0
+        NOTA_CIFRADO="$(L Cifrado Cipher): ${C_WARN}$(L 'se puede mejorar' 'it can be improved')${C_FIN} ($(L "AES-256-GCM primero, paso 2" "AES-256-GCM first, step 2"))."
+      fi
     fi
   done
 }
@@ -1001,10 +1045,12 @@ paso_claves() {
       Retirar|Retire) retirar+=($i) ;;
     esac
   done
-  if (( ${#sust} )) && [[ -n $(hosts_config) ]]; then
+  local -i con_hosts=0
+  for i in $sust; do [[ -n ${USO_HOSTS[${F[i]}]-} ]] && con_hosts+=1; done
+  if (( con_hosts )) && [[ -n $(hosts_config) ]]; then
     PASOS_CLAVES+=("$(L 'Antes de empezar, mira qué tipo de clave acepta cada servidor:' 'Before you start, see which key type each server accepts:')"$'\n'"> zsh ${SCRIPT:t} $(L --claves --keys)")
   fi
-  if [[ -n $crear ]] && (( ${#sust} + ${#revisar} )); then
+  if [[ -n $crear ]] && (( con_hosts + ${#revisar} )); then
     PASOS_CLAVES+=("$(L 'Crea una clave ECDSA P-384. Pon una contraseña cuando la pida:' 'Create an ECDSA P-384 key. Set a passphrase when it asks:')"$'\n'"> ssh-keygen -t ecdsa -b 384 -f $d")
   fi
   for i in $sust; do
@@ -1034,12 +1080,8 @@ paso_claves() {
         for (( k = 1; k <= ${#hn} && k <= 3; k++ )); do paso+=$'\n'"> ssh -o IdentitiesOnly=yes -i $d ${hn[k]}"; done
       fi
     fi
-    if [[ -n $FIRMA_PUB && ${F[i]} == $FIRMA_PUB ]]; then
-      donde='--global '
-      [[ $(git_valor user.signingkey) == (local|worktree)$'\t'* ]] && donde=''
-      n+=1; paso+=$'\n'"$n. $(L "Firma de git: añade $d.pub a GitHub también como \"Signing Key\" y ejecuta:" "git signing: add $d.pub to GitHub also as \"Signing Key\" and run:")"$'\n'"> git config ${donde}user.signingkey $d.pub"
-    fi
-    PASOS_CLAVES+=("$paso")
+    # La firma de git va en su propio paso (paso_firma_git): necesita otra clave.
+    (( n )) && PASOS_CLAVES+=("$paso")
   done
   if (( ${#revisar} )); then
     local -a rn=(); for i in $revisar; do rn+=("${N[i]}"); done
@@ -1054,7 +1096,7 @@ paso_claves() {
       if [[ -e ${F[i]%.pub} ]]; then paso+=$'\n'"> mv ${N[i]} ${N[i]}.pub $carpeta/"
       else paso+=$'\n'"> mv ${N[i]}.pub $carpeta/"; fi
     done
-    PASOS_CLAVES+=("$paso")
+    PASO_RETIRAR=$paso   # va el último (resultado): antes, la firma de git cambia de clave
   fi
   return 0
 }
@@ -1100,6 +1142,7 @@ firma_gpg() {   # firma_gpg [id] -> FG_DESC y FG_NIVEL de la clave secreta de GP
 }
 
 paso_firma_git() {
+  setopt local_options extended_glob
   command -v git >/dev/null 2>&1 || return 0
   local v firma='' formato='' clave='' amb_clave='' pub='' nombre='' blob='' asf='' donde='--global ' e
   local d=${CLAVE_DESTINO:-"~/.ssh/id_ecdsa"}
@@ -1113,7 +1156,18 @@ paso_firma_git() {
     d2 "Firma de git: no firmas los commits." "git signing: you do not sign commits."
     return 0
   fi
-  local paso_clave="$(L "Firma de git: usa $d.pub (súbela a GitHub como \"Signing Key\") y ejecuta:" "git signing: use $d.pub (upload it to GitHub as \"Signing Key\") and run:")"$'\n'"> git config ${donde}user.signingkey $d.pub"
+  # Clave solo para firmar: ENISA (ACM v3, nota 82) pide pares de claves distintos para
+  # entrar en servidores y para firmar.
+  local fk=id_ecdsa_firma fkd paso_clave
+  if [[ -e $DIR_SSH/$fk.pub ]] && clasificar_pub "$DIR_SSH/$fk.pub" && [[ $CL_NIVEL == temporal && -z ${USO_HOSTS[$DIR_SSH/$fk.pub]-} ]]; then
+    paso_clave="$(L "Firma de git: usa $fk, tu clave solo para firmar:" "git signing: use $fk, your key only for signing:")"
+  else
+    local -i k=2
+    while [[ -e $DIR_SSH/$fk || -e $DIR_SSH/$fk.pub ]]; do fk="id_ecdsa_firma_$k"; k+=1; done
+    paso_clave="$(L 'Firma de git: crea una clave solo para firmar (ENISA pide no usar la misma para entrar en servidores). Pon una contraseña cuando la pida:' 'git signing: create a key only for signing (ENISA asks not to use the same one to log in to servers). Set a passphrase when it asks:')"$'\n'"> ssh-keygen -t ecdsa -b 384 -f ~/.ssh/$fk"
+  fi
+  fkd="~/.ssh/$fk"
+  paso_clave+=$'\n'"> git config ${donde}user.signingkey $fkd.pub"$'\n'"$(L 'Súbela a GitHub como "Signing Key". Si GitHub tiene la anterior como "Signing Key", déjala: comprueba los commits antiguos.' 'Upload it to GitHub as "Signing Key". If GitHub has the old one as "Signing Key", keep it: it checks the old commits.')"
   case $formato in
     ssh)
       if [[ -z $clave ]]; then
@@ -1142,7 +1196,19 @@ paso_firma_git() {
       fi
       clasificar_pub "$pub" || { d2 "Firma de git: $nombre no se puede leer." "git signing: $nombre cannot be read."; return 0 }
       if [[ $pub == $FIRMA_PUB && ${pub:h} == $DIR_SSH ]]; then
-        d2 "Firma de git: con ${${pub:t}%.pub} (ver la tabla)." "git signing: with ${${pub:t}%.pub} (see the table)."
+        local corto=${${pub:t}%.pub} entra=0
+        [[ -n ${USO_HOSTS[$pub]-} || ${pub:t} == id_(rsa|ecdsa|ecdsa_sk|ed25519|ed25519_sk|dsa).pub ]] && entra=1
+        if (( entra )); then
+          est WARN "$(L "Firma de git: con $corto, la misma clave con la que entras en servidores." "git signing: with $corto, the same key that you use to log in to servers.")"
+          NOTA_FIRMA="$(L 'Firma de git' 'git signing'): ${C_WARN}$(L 'usa una clave para entrar' 'it uses a login key')${C_FIN} ($(L 'paso 4' 'step 4'))."
+          PASOS_CLAVES+=("$paso_clave")
+        elif [[ $CL_NIVEL == (revisar|debil|experimental) ]]; then
+          est WARN "$(L "Firma de git: con $corto, $CL_DESC (ver la tabla)." "git signing: with $corto, $CL_DESC (see the table).")"
+          NOTA_FIRMA="$(L 'Firma de git' 'git signing'): ${C_WARN}$CL_DESC${C_FIN} ($(L 'paso 4' 'step 4'))."
+          PASOS_CLAVES+=("$paso_clave")
+        else
+          est OK "$(L "Firma de git: con $corto, una clave solo para firmar." "git signing: with $corto, a key only for signing.")"
+        fi
       else
         case $CL_NIVEL in
           revisar) e=WARN ;; debil|experimental) e=FAIL ;; temporal|pq) e=OK ;; *) e='' ;;
@@ -1197,7 +1263,7 @@ paso_firma_git() {
 # configuración general y para cada bloque Host. Avisa si obliga a firmar con RSA SHA-1
 # (ssh-rsa) o a usar solo intercambios de claves antiguos. GitHub deja de aceptarlos el
 # 13 de enero de 2027. Una lista sin "+" sustituye la de OpenSSH: es el error típico.
-readonly KEX_ANTIGUOS=',diffie-hellman-group-exchange-sha256,diffie-hellman-group-exchange-sha1,diffie-hellman-group14-sha1,diffie-hellman-group1-sha1,'
+readonly KEX_ANTIGUOS=',diffie-hellman-group-exchange-sha256,diffie-hellman-group-exchange-sha1,diffie-hellman-group14-sha256,diffie-hellman-group14-sha1,diffie-hellman-group1-sha1,'
 solo_sha1() {   # solo_sha1 lista -> 0 si tiene ssh-rsa y no tiene rsa-sha2-256 ni rsa-sha2-512
   [[ ",$1," == *,ssh-rsa,* && ",$1," != *,rsa-sha2-256,* && ",$1," != *,rsa-sha2-512,* ]]
 }
@@ -1302,24 +1368,46 @@ paso_historial() {
 
 # ---------- aplicar la mejora ----------
 
-construir_linea() {
-  local bin todos_mlkem=1 todos_sn=1 todos_sn_old=1
-  local -a adm
-  for bin in $CLIENTES; do
-    adm=(${(f)"$(pq_admitidos "$bin")"})
-    (( ${adm[(Ie)$ALG_MLKEM]} ))      || todos_mlkem=0
-    (( ${adm[(Ie)$ALG_SNTRUP]} ))     || todos_sn=0
-    (( ${adm[(Ie)$ALG_SNTRUP_OLD]} )) || todos_sn_old=0
+construir_linea() {   # línea KexAlgorithms: los post-cuánticos que admiten todos los ssh, en ORDEN_PQ
+  local bin a
+  local -a algs=() adm
+  for a in $ORDEN_PQ; do
+    [[ $a == $ALG_SNTRUP_OLD ]] && (( ${algs[(Ie)$ALG_SNTRUP]} )) && continue   # el mismo, con su nombre antiguo
+    for bin in $CLIENTES; do
+      adm=(${(f)"$(pq_admitidos "$bin")"})
+      (( ${adm[(Ie)$a]} )) || continue 2
+    done
+    algs+=("$a")
   done
-  local -a algs=()
-  (( todos_mlkem )) && algs+=("$ALG_MLKEM")
-  if (( todos_sn )); then algs+=("$ALG_SNTRUP"); elif (( todos_sn_old )); then algs+=("$ALG_SNTRUP_OLD"); fi
   (( ${#algs} )) || return 1
   print -r -- "KexAlgorithms ^${(j:,:)algs}"
 }
 
-preparar_nuevo() {   # preparar_nuevo destino linea existia -> config actual + bloque al final
-  local destino=$1 linea=$2 existia=$3
+construir_cifrado() {   # línea Ciphers, si todos los ssh admiten AES-256-GCM
+  local bin
+  for bin in $CLIENTES; do cifrado_admitido "$bin" || return 1; done
+  print -r -- "Ciphers ^$ALG_CIFRADO"
+}
+
+construir_bloque() {   # líneas que el script pone bajo "Match all", una por línea
+  local l
+  l=$(construir_linea) || return 1
+  print -r -- "$l"
+  construir_cifrado || true
+}
+
+bloque_actual() {   # líneas que el script puso bajo su marca en ~/.ssh/config
+  [[ -f $CFG ]] || return 0
+  awk -v m1="$MARCA" -v m2="$MARCA_ANTIGUA" -v m3="$MARCA_LINUX" '
+    $0==m1 || $0==m2 || $0==m3 { dentro=1; next }
+    dentro { t=$0; gsub(/^[ \t]+|[ \t]+$/, "", t); l=tolower(t)
+             if (l == "match all") next
+             if (l ~ /^(kexalgorithms|ciphers)([ \t=]|$)/) { print t; next }
+             dentro=0 }' "$CFG"
+}
+
+preparar_nuevo() {   # preparar_nuevo destino lineas existia -> config actual + bloque al final
+  local destino=$1 linea=$2 existia=$3 l
   {
     if (( existia )); then
       cat -- "$CFG"
@@ -1330,21 +1418,23 @@ preparar_nuevo() {   # preparar_nuevo destino linea existia -> config actual + b
     fi
     print -r -- "$MARCA"
     print -r -- 'Match all'
-    print -r -- "  $linea"
+    for l in ${(f)linea}; do print -r -- "  $l"; done
   } > "$destino"
 }
 
 validar_nuevo() {   # prueba el fichero nuevo completo (con la config del sistema) con cada ssh
-  local f=$1 bin lista
+  local f=$1 quiere_cifrado=$2 bin lista
   for bin in $CLIENTES; do
     lista=$(efectivo_con "$f" "$bin") || return 1
     es_pq "${lista%%,*}" || return 1
+    (( quiere_cifrado )) && { [[ $(cifrado_con "$f" "$bin") == $ALG_CIFRADO ]] || return 1 }
   done
+  return 0
 }
 
 aplicar() {
-  local linea
-  linea=$(construir_linea) || {
+  local linea l quiere_cifrado=0
+  linea=$(construir_bloque) || {
     local bin
     local -a sin_pq=()
     for bin in $CLIENTES; do [[ -z $(pq_admitidos "$bin") ]] && sin_pq+=("$bin"); done
@@ -1360,12 +1450,18 @@ aplicar() {
     return 1
   }
 
+  [[ $linea == *$'\n'Ciphers* ]] && quiere_cifrado=1
   titulo "5. $(L Mejora Improvement)"
   d2 "Líneas para el final de ~/.ssh/config:" "Lines for the end of ~/.ssh/config:"
   di "  Match all"
-  di "    $linea"
-  d2 "Efecto: los post-cuánticos van primero. Los demás siguen disponibles." \
-     "Effect: post-quantum methods go first. The others stay available."
+  for l in ${(f)linea}; do di "    $l"; done
+  if (( quiere_cifrado )); then
+    d2 "Efecto: primero, los intercambios de claves post-cuánticos y el cifrado AES-256-GCM. Los demás siguen disponibles." \
+       "Effect: first, the post-quantum key exchanges and the AES-256-GCM cipher. The others stay available."
+  else
+    d2 "Efecto: los post-cuánticos van primero. Los demás siguen disponibles." \
+       "Effect: post-quantum methods go first. The others stay available."
+  fi
   d2 "Los bloques Host anteriores siguen mandando para sus servidores." "Earlier Host blocks still decide for their servers."
   if [[ -f $CFG ]]; then d2 "Antes del cambio, el script guarda una copia de ~/.ssh/config." "Before the change, the script saves a copy of ~/.ssh/config."
   else d2 "No hay ~/.ssh/config. El script lo crea con estas líneas." "There is no ~/.ssh/config. The script creates it with these lines."; fi
@@ -1374,7 +1470,7 @@ aplicar() {
   [[ -f $CFG ]] && existia=1
   prueba=$(mktemp "$TMPD/t.XXXXXX") || error "$(L 'no se puede crear un fichero temporal.' 'a temporary file cannot be created.')"
   preparar_nuevo "$prueba" "$linea" $existia
-  if ! validar_nuevo "$prueba"; then
+  if ! validar_nuevo "$prueba" $quiere_cifrado; then
     est FAIL "$(L 'Prueba previa (en un fichero aparte).' 'Test before the change (in a separate file).')"
     analizar_kex "$CFG"
     local i
@@ -1386,7 +1482,7 @@ aplicar() {
         break
       fi
     done
-    ESTADO=$(L 'no post-cuántico. La prueba previa no es correcta. No hay cambios.' 'not post-quantum. The test before the change is not correct. No changes.')
+    ESTADO=$(estado_kex) $(L 'La prueba previa no es correcta. No hay cambios.' 'The test before the change is not correct. No changes.')
     return 1
   fi
   est OK "$(L 'Prueba previa (en un fichero aparte).' 'Test before the change (in a separate file).')"
@@ -1400,11 +1496,11 @@ aplicar() {
     local r clave=$(L ANULAR OVERRIDE)
     [[ -t 0 ]] || error "$(L 'no hay una Terminal para responder.' 'there is no Terminal to answer.')" "$(L 'Ejecuta el script en Terminal.' 'Run the script in Terminal.')"
     read -r "r?$(L "Para continuar, escribe $clave. Para cancelar, pulsa Intro: " "To continue, type $clave. To cancel, press Return: ")" || r=''
-    [[ $r == $clave ]] || { ESTADO=$(L 'no post-cuántico. Mejora cancelada.' 'not post-quantum. Improvement cancelled.'); return 1 }
+    [[ $r == $clave ]] || { ESTADO=$(estado_kex) $(L 'Mejora cancelada.' 'Improvement cancelled.'); return 1 }
   fi
 
   print
-  preguntar_si "$(L '¿Aplicar la mejora?' 'Apply the improvement?')" || { ESTADO=$(L 'no post-cuántico. Mejora cancelada.' 'not post-quantum. Improvement cancelled.'); SIGUIENTE=''; return 1 }
+  preguntar_si "$(L '¿Aplicar la mejora?' 'Apply the improvement?')" || { ESTADO=$(estado_kex) $(L 'Mejora cancelada.' 'Improvement cancelled.'); SIGUIENTE=''; return 1 }
 
   local creo_dir=0
   if [[ ! -d $DIR_SSH ]]; then
@@ -1438,6 +1534,11 @@ aplicar() {
     else
       est FAIL "$bin: ${${lista%%,*}:-$(L 'sin dato' 'no data')}"; fallo=1
     fi
+    if (( quiere_cifrado )); then
+      l=$(primer_cifrado "$bin")
+      if [[ $l == $ALG_CIFRADO ]]; then est OK "$bin, $(L cifrado cipher): $l"
+      else est FAIL "$bin, $(L cifrado cipher): ${l:-$(L 'sin dato' 'no data')}"; fallo=1; fi
+    fi
   done
 
   if (( fallo )); then
@@ -1451,7 +1552,7 @@ aplicar() {
       QUE_CAMBIO=$(L 'líneas añadidas (sin verificar).' 'lines added (not verified).')
       SIGUIENTE="$(L 'Revisa ~/.ssh/config. Copia' 'Check ~/.ssh/config. Copy'): ~/.ssh/${bak:t}"
     else
-      ESTADO=$(L 'no post-cuántico. La verificación falló.' 'not post-quantum. The verification failed.')
+      ESTADO=$(estado_kex) $(L 'La verificación falló.' 'The verification failed.')
       QUE_CAMBIO=$(L 'ninguno. El script restauró el estado anterior.' 'none. The script restored the previous state.')
       (( creo_dir )) && QUE_CAMBIO+=" $(L 'Queda la carpeta ~/.ssh vacía.' 'The empty ~/.ssh folder remains.')"
       SIGUIENTE=''
@@ -1459,6 +1560,7 @@ aplicar() {
     return 1
   fi
   ESTADO=$(L 'post-cuántico. Mejora aplicada y verificada.' 'post-quantum. Improvement applied and verified.')
+  NOTA_CIFRADO=''
   return 0
 }
 
@@ -1479,14 +1581,16 @@ deshacer() {
   bak=$(copia_seguridad) || error "$(L 'no se puede guardar la copia.' 'the copy cannot be saved.')" "$(L '~/.ssh/config no tiene cambios.' '~/.ssh/config has no changes.')"
   BAK_EN_CURSO=$bak
   nuevo=$(mktemp "$TMPD/t.XXXXXX") || falla_sin_cambios "$(L 'no se puede crear un fichero temporal.' 'a temporary file cannot be created.')"
-  # Quita la marca, un "Match all" justo detrás (versión 2.0) y la línea KexAlgorithms.
+  # Quita la marca, un "Match all" justo detrás (versión 2.0) y las líneas KexAlgorithms y
+  # Ciphers que siguen (Ciphers desde la versión 2.9.0).
   # También quita la línea en blanco que el script deja justo antes de la marca.
   awk -v m1="$MARCA" -v m2="$MARCA_ANTIGUA" -v m3="$MARCA_LINUX" '
     function vaciar() { while (blancos > 0) { print ""; blancos-- } }
     $0==m1 || $0==m2 || $0==m3 { if (blancos > 0) blancos--; vaciar(); salta=1; next }
     salta==1 { t=tolower($0); gsub(/^[ \t]+|[ \t]+$/, "", t)
                if (t == "match all") next
-               salta=0; if (tolower($1) ~ /^kexalgorithms/) next }
+               if (tolower($1) ~ /^(kexalgorithms|ciphers)/) next
+               salta=0 }
     /^[ \t]*$/ { blancos++; next }
     { vaciar(); print }
     END { vaciar() }' "$CFG" > "$nuevo" || falla_sin_cambios "$(L 'no se puede preparar el fichero.' 'the file cannot be prepared.')"
@@ -2155,6 +2259,14 @@ nota_sin_efecto() {
 if ya_aplicado; then
   if (( ESTADO_OK )); then
     ESTADO=$(L 'post-cuántico. La mejora de este script está aplicada.' 'post-quantum. The improvement of this script is applied.')
+    # ¿Es la mejora de esta versión? Si el script crearía hoy otras líneas (otro orden,
+    # o sin la línea del cifrado de versiones anteriores), se propone actualizarla.
+    nuevo_bloque=$(construir_bloque 2>/dev/null) || nuevo_bloque=''
+    if [[ -n $nuevo_bloque && $(bloque_actual) != $nuevo_bloque ]]; then
+      ESTADO=$(L 'post-cuántico. La mejora de este script está aplicada, pero es de una versión anterior.' 'post-quantum. The improvement of this script is applied, but it is from an earlier version.')
+      anadir_siguiente "$(L 'Siguiente paso: actualiza las líneas de este script. Esta versión pone primero métodos más fuertes. Ejecuta estos comandos:' 'Next step: update the lines of this script. This version puts stronger methods first. Run these commands:')"
+      SIGUIENTE+=$'\n'"  zsh ${SCRIPT:t} $(L --deshacer --undo)"$'\n'"  zsh ${SCRIPT:t}"
+    fi
     nota_sin_efecto
     exit 0
   fi
@@ -2163,7 +2275,7 @@ if ya_aplicado; then
   exit 1
 fi
 
-if (( ESTADO_OK )); then
+if (( ESTADO_OK && CIFRADO_OK )); then
   ESTADO=$(L 'post-cuántico. No necesita cambios.' 'post-quantum. It needs no changes.')
   nota_sin_efecto
   if [[ $modo == guiado && -t 0 ]]; then
@@ -2178,7 +2290,8 @@ if [[ $modo == --comprobar ]]; then
     ESTADO=$(L "no post-cuántico. El Mac usa una lista cerrada de métodos ($POLITICA_NOMBRE)." "not post-quantum. The Mac uses a closed list of methods ($POLITICA_NOMBRE).")
     SIGUIENTE=$(L 'Siguiente paso: consulta al administrador del Mac antes de aplicar la mejora.' 'Next step: ask the Mac administrator before you apply the improvement.')
   else
-    ESTADO=$(L 'no post-cuántico. Se puede mejorar.' 'not post-quantum. It can be improved.')
+    if (( ESTADO_OK )); then ESTADO=$(L 'post-cuántico. El cifrado se puede mejorar.' 'post-quantum. The cipher can be improved.')
+    else ESTADO=$(L 'no post-cuántico. Se puede mejorar.' 'not post-quantum. It can be improved.'); fi
     SIGUIENTE=$(L "Siguiente paso: ejecuta \"zsh ${SCRIPT:t}\". El script pide permiso antes de cambiar." "Next step: run \"zsh ${SCRIPT:t}\". The script asks before changing anything.")
   fi
   nota_sin_efecto
