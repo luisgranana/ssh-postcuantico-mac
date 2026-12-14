@@ -54,6 +54,8 @@ No hace falta instalar nada más ni usar la contraseña de administrador.
 
 Empieza por `--comprobar`.
 
+Cada vez que ejecutas el script, guarda la salida en un fichero de texto con la versión, el día y la hora, en `~/Library/Logs/ssh-postcuantico` (por ejemplo, `informe-20261214-163116.txt`). Solo lo puede leer tu usuario y no se sincroniza con iCloud. Al final, el script dice el nombre del fichero. Para no guardarlo, añade `--sin-informe` (`--no-report`): `zsh ssh-postcuantico-mac.sh --comprobar --sin-informe`.
+
 En Terminal, el estado sale en color: OK en verde, WARN en amarillo, FAIL y ERR en rojo. El texto dice lo mismo sin color. Para quitar los colores: `NO_COLOR=1 zsh ssh-postcuantico-mac.sh`.
 
 El script usa el idioma de macOS (Ajustes del Sistema > General > Idioma y región). Para elegir otro, añade `--lang es` o `--lang en` al principio: `zsh ssh-postcuantico-mac.sh --lang en --check`. Las opciones en inglés (`--check`, `--servers`, `--keys`, `--undo`, `--updates`, `--help`) también funcionan.
@@ -173,11 +175,11 @@ Si aplicaste una versión anterior a la 2.0, la línea del script está al princ
 ## Seguridad
 
 - Sin tu permiso, el script no cambia nada. Con `--comprobar`, `--servidores`, `--claves` y `--actualizaciones`, nunca.
-- Solo cambia tu `~/.ssh/config`. Antes guarda una copia en `~/.ssh/config.bak-postcuantico-*`.
+- Solo cambia tu `~/.ssh/config`. Antes guarda una copia en `~/.ssh/config.bak-postcuantico-*`. También escribe el informe en `~/Library/Logs/ssh-postcuantico`, salvo con `--sin-informe`.
 - No toca tus claves, la lista de servidores conocidos ni los ficheros del sistema. De tus claves solo lee la parte pública (`*.pub`): el tipo, no el comentario.
 - No necesita la contraseña de administrador y no funciona con `sudo`.
 - Solo `--servidores`, `--claves` y `--actualizaciones` usan la red.
-- La salida no muestra tu usuario, direcciones IP ni rutas personales. Sí muestra el nombre de los ficheros de tus claves públicas. Lo que escribes en `--servidores` queda en la pantalla.
+- La salida no muestra tu usuario, direcciones IP ni rutas personales. Sí muestra el nombre de los ficheros de tus claves públicas. Lo que escribes en `--servidores` queda en la pantalla y en el informe.
 - Si tu Mac usa una lista cerrada de métodos (por ejemplo, la política FIPS de una empresa), el script avisa y pide que escribas `ANULAR` antes de cambiar nada. Consulta antes al administrador del Mac.
 
 ## Para deshacer

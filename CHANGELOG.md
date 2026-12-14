@@ -1,5 +1,10 @@
 # Cambios
 
+## 2.10.0 (2026-12-14)
+
+- Informe: cada ejecución guarda la salida, sin colores, en un fichero de texto con la versión del script, el día y la hora, en `~/Library/Logs/ssh-postcuantico` (carpeta solo para tu usuario, fuera de iCloud). El informe también tiene lo que respondes a las preguntas. Al final, el script dice el nombre del fichero. `--sin-informe` (`--no-report`) no lo guarda. Con `--ayuda` no se guarda.
+- Corregido (2.9.0): al responder que no a "¿Aplicar la mejora?", salía `command not found: Mejora` y el Resultado no tenía la línea "Intercambio de claves". Pasaba lo mismo si la prueba previa o la verificación fallaban.
+
 ## 2.9.0 (2026-12-14)
 
 Criterio nuevo: entre la NSA (CNSA 2.0) y ENISA (ACM v3, diciembre de 2026), el script sigue el más estricto.

@@ -54,6 +54,8 @@ You do not need to install anything else or use the administrator password.
 
 Start with `--check`.
 
+Each time you run the script, it saves the output in a text file with the version, the date and the time, in `~/Library/Logs/ssh-postcuantico` (for example, `report-20261214-163116.txt`). Only your user can read it, and it is not synced with iCloud. At the end, the script shows the file name. To not save it, add `--no-report` (`--sin-informe`): `zsh ssh-postcuantico-mac.sh --check --no-report`.
+
 In Terminal, the status shows in color: OK in green, WARN in yellow, FAIL and ERR in red. The text says the same without color. To remove the colors: `NO_COLOR=1 zsh ssh-postcuantico-mac.sh`.
 
 The script uses the macOS language (System Settings > General > Language & Region). To choose another one, add `--lang en` or `--lang es` first: `zsh ssh-postcuantico-mac.sh --lang en --check`. The Spanish option names (`--comprobar`, `--servidores`, `--claves`, `--deshacer`, `--actualizaciones`, `--ayuda`) also work.
@@ -172,11 +174,11 @@ If you applied a version earlier than 2.0, the script's line is at the beginning
 ## Safety
 
 - Without your permission, the script changes nothing. With `--check`, `--servers`, `--keys` and `--updates`, never.
-- It only changes your `~/.ssh/config`. It saves a copy in `~/.ssh/config.bak-postcuantico-*` first.
+- It only changes your `~/.ssh/config`. It saves a copy in `~/.ssh/config.bak-postcuantico-*` first. It also writes the report in `~/Library/Logs/ssh-postcuantico`, except with `--no-report`.
 - It does not touch your keys, the list of known hosts or system files. It only reads the public part of your keys (`*.pub`): the type, not the comment.
 - It does not need the administrator password and does not work with `sudo`.
 - Only `--servers`, `--keys` and `--updates` use the network.
-- The output does not show your user name, IP addresses or personal paths. It does show the file names of your public keys. What you type in `--servers` stays on the screen.
+- The output does not show your user name, IP addresses or personal paths. It does show the file names of your public keys. What you type in `--servers` stays on the screen and in the report.
 - If your Mac uses a closed list of methods (for example, a company FIPS policy), the script warns you and asks you to type `OVERRIDE` before it changes anything. Ask the Mac administrator first.
 
 ## To undo

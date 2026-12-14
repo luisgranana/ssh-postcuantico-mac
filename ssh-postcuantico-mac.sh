@@ -1,5 +1,5 @@
 #!/bin/zsh
-# ssh-postcuantico-mac.sh, versión 2.9.0
+# ssh-postcuantico-mac.sh, versión 2.10.0
 #
 # QUÉ HACE
 #   Revisa cómo protege tu Mac las conexiones SSH: las que usan, por ejemplo, git
@@ -50,6 +50,9 @@
 #       Internet y puede tardar hasta 90 segundos. No instala nada.
 #   zsh ssh-postcuantico-mac.sh --ayuda
 #       Muestra esta ayuda.
+#   Informe: cada vez que ejecutas el script, guarda la salida en un fichero de
+#   texto con la versión, el día y la hora, en ~/Library/Logs/ssh-postcuantico
+#   (solo lo puede leer tu usuario). Para no guardarlo, añade --sin-informe.
 #   Idioma: el script usa el idioma de macOS. Para elegir otro, añade --lang es o
 #   --lang en al principio (por ejemplo: zsh ssh-postcuantico-mac.sh --lang en
 #   --comprobar).
@@ -120,14 +123,15 @@
 # SEGURIDAD
 #   - Sin tu permiso, el script no cambia nada. Con --comprobar, --servidores,
 #     --claves y --actualizaciones, nunca.
-#   - Solo cambia tu ~/.ssh/config. Antes guarda una copia en ~/.ssh.
+#   - Solo cambia tu ~/.ssh/config. Antes guarda una copia en ~/.ssh. También
+#     escribe el informe (ver "Informe").
 #   - No toca tus claves, la lista de servidores conocidos ni los ficheros del
 #     sistema. De tus claves solo lee la parte pública (*.pub).
 #   - No necesita la contraseña de administrador. No funciona con sudo.
 #   - La salida no muestra tu usuario, direcciones IP ni rutas personales. Sí
 #     muestra el nombre de los ficheros de tus claves públicas. Lo que escribes en
-#     --servidores queda en la pantalla: quita esas líneas antes de compartir la
-#     salida.
+#     --servidores queda en la pantalla y en el informe: quita esas líneas antes
+#     de compartir la salida o el informe.
 #   - Al comprobar servidores, el script se conecta sin autenticación (con ssh y,
 #     si la clave del servidor es RSA, con ssh-keyscan para saber su tamaño): no
 #     se inicia sesión y no se envía ninguna contraseña ni clave. No lee ni cambia
@@ -141,7 +145,7 @@
 #   https://github.com/luisgranana/ssh-postcuantico-mac
 
 # ==== ENGLISH HELP ====
-# ssh-postcuantico-mac.sh, version 2.9.0
+# ssh-postcuantico-mac.sh, version 2.10.0
 #
 # WHAT IT DOES
 #   Checks how your Mac protects SSH connections: those used, for example, by git
@@ -194,6 +198,9 @@
 #       can take up to 90 seconds. Installs nothing.
 #   zsh ssh-postcuantico-mac.sh --help
 #       Shows this help.
+#   Report: each time you run the script, it saves the output in a text file
+#   with the version, the date and the time, in ~/Library/Logs/ssh-postcuantico
+#   (only your user can read it). To not save it, add --no-report.
 #   Language: the script uses the macOS language. To choose another one, add
 #   --lang en or --lang es first (for example:
 #   zsh ssh-postcuantico-mac.sh --lang en --check). The Spanish option names
@@ -266,13 +273,15 @@
 # SAFETY
 #   - Without your permission, the script changes nothing. With --check,
 #     --servers, --keys and --updates, never.
-#   - It only changes your ~/.ssh/config. It saves a copy in ~/.ssh first.
+#   - It only changes your ~/.ssh/config. It saves a copy in ~/.ssh first. It
+#     also writes the report (see "Report").
 #   - It does not touch your keys, the list of known hosts or system files. It
 #     only reads the public part of your keys (*.pub).
 #   - It does not need the administrator password. It does not work with sudo.
 #   - The output does not show your user name, IP addresses or personal paths. It
 #     does show the file names of your public keys. What you type in --servers
-#     stays on the screen: remove those lines before you share the output.
+#     stays on the screen and in the report: remove those lines before you share
+#     the output or the report.
 #   - When checking servers, the script connects without authentication (with ssh
 #     and, if the server key is RSA, with ssh-keyscan to know its size): no
 #     session starts and no password or key is sent. It does not read or change
@@ -286,8 +295,9 @@
 #   https://github.com/luisgranana/ssh-postcuantico-mac
 
 # --- Notas técnicas (no salen en la ayuda) -------------------------------------------
-# Escribe solo en: ~/.ssh/config, ~/.ssh/config.bak-postcuantico-* (copias) y una carpeta
-# temporal propia en $TMPDIR que se borra al salir.
+# Escribe solo en: ~/.ssh/config, ~/.ssh/config.bak-postcuantico-* (copias), los informes
+# en ~/Library/Logs/ssh-postcuantico y una carpeta temporal propia en $TMPDIR que se borra
+# al salir.
 # Códigos de salida: 0 correcto (aplicado, ya estaba o no hacía falta); 1 no aplicado o la
 # verificación posterior falló (y se dejó todo como estaba); 2 error de uso o de entorno.
 # Las líneas se añaden al final, dentro de "Match all": así los bloques Host anteriores
@@ -300,7 +310,7 @@ emulate zsh
 setopt no_unset pipe_fail
 
 readonly SCRIPT=${0:A}
-readonly VERSION='2.9.0'
+readonly VERSION='2.10.0'
 
 # Marcas que deja en ~/.ssh/config (no cambiar: así se reconocen instalaciones anteriores)
 readonly MARCA='# ssh-postcuantico-mac: línea añadida por ssh-postcuantico-mac.sh (no borrar esta marca a mano)'
@@ -322,6 +332,14 @@ readonly ALG_CIFRADO='aes256-gcm@openssh.com'
 readonly HOST_PRUEBA='comprobacion-postcuantico.invalid'   # nunca se conecta: solo para ssh -G
 
 # ---------- idioma ----------
+
+# --sin-informe (--no-report) puede ir en cualquier lugar: se quita antes de leer el resto.
+typeset -g INFORME=1
+{ typeset -a _resto=(); typeset _a
+  for _a in "$@"; do
+    case $_a in --sin-informe|--no-report) INFORME=0 ;; *) _resto+=("$_a") ;; esac
+  done
+  set -- "${_resto[@]}"; unset _resto _a; }
 
 typeset -g IDIOMA=''
 if [[ ${1:-} == --lang ]]; then
@@ -411,7 +429,9 @@ d2()     { di "$(L "$1" "$2")" }
 # Colores: solo en Terminal (no al guardar o copiar la salida a un fichero), y no con
 # NO_COLOR (https://no-color.org) ni con TERM=dumb. El texto dice lo mismo sin color.
 typeset -g C_OK='' C_WARN='' C_FAIL='' C_NEG='' C_FIN=''
-if [[ -t 1 && -z ${NO_COLOR:-} && ${TERM:-dumb} != dumb ]]; then
+# En la ejecución que guarda el informe, la salida va por "tee": _SSHPQ_COLOR dice si la
+# Terminal admite colores (el informe se guarda sin ellos).
+if [[ ( -t 1 || ${_SSHPQ_COLOR:-} == 1 ) && -z ${NO_COLOR:-} && ${TERM:-dumb} != dumb ]]; then
   C_OK=$'\e[32m'; C_WARN=$'\e[33m'; C_FAIL=$'\e[31m'; C_NEG=$'\e[1m'; C_FIN=$'\e[0m'
 fi
 color_est() {   # color_est estado texto -> texto con el color del estado (OK, WARN, FAIL, ERR)
@@ -509,7 +529,7 @@ preguntar_si() {   # 0 si la respuesta empieza por s/S/y/Y
   local r
   [[ -t 0 ]] || error "$(L 'no hay una Terminal para responder.' 'there is no Terminal to answer.')" \
                       "$(L 'Ejecuta el script en Terminal. Para solo leer, usa --comprobar.' 'Run the script in Terminal. To only read, use --check.')"
-  read -r "r?$1 $(L '[s/N]' '[y/N]') " || return 1
+  leer r "$1 $(L '[s/N]' '[y/N]') " || return 1
   [[ $r == [sSyY]* ]]
 }
 
@@ -532,6 +552,67 @@ readonly CASA=$(print -r -- ${~:-~$USERNAME} 2>/dev/null)
   "$(L 'Abre una ventana nueva de Terminal. No cambies HOME.' 'Open a new Terminal window. Do not change HOME.')"
 readonly DIR_SSH="$CASA/.ssh"
 readonly CFG="$DIR_SSH/config"
+
+# ---------- informe ----------
+# Cada ejecución guarda su salida, sin colores, en un fichero de texto con la versión, el
+# día y la hora. Carpeta: ~/Library/Logs/ssh-postcuantico, solo para tu usuario (700) y
+# fuera de iCloud. --sin-informe no lo guarda. Para guardarlo, el script se ejecuta otra
+# vez a sí mismo con la salida por "tee". En esa ejecución, _SSHPQ_INFORME es el fichero en
+# curso: anotar añade lo que escribes al responder (la Terminal lo muestra, pero no pasa
+# por la salida del script).
+readonly DIR_INFORMES="$CASA/Library/Logs/ssh-postcuantico"
+anotar() {   # anotar "pregunta" "respuesta"
+  [[ -n ${_SSHPQ_INFORME:-} && -f $_SSHPQ_INFORME && ! -L $_SSHPQ_INFORME ]] || return 0
+  # La pregunta llega al informe por tee. Si la respuesta llega muy rápido (por ejemplo,
+  # al pegar varias líneas), espera hasta 1 segundo a que esté escrita: así el informe
+  # no se desordena.
+  local n i
+  n=$(print -rn -- "$1" | wc -c); n=${n//[[:space:]]/}
+  for i in {1..20}; do
+    [[ $(tail -c $n -- "$_SSHPQ_INFORME" 2>/dev/null) == "$1" ]] && break
+    sleep 0.05
+  done
+  print -r -- "$2" >> $_SSHPQ_INFORME 2>/dev/null
+  return 0
+}
+leer() {   # leer variable "pregunta": lee la respuesta y la añade al informe
+  read -r "$1?$2" || return 1
+  anotar "$2" "${(P)1}"
+}
+[[ ${1:-} == (--ayuda|--help|-h) ]] && INFORME=0
+if (( INFORME )) && [[ -z ${_SSHPQ_INFORME:-} ]]; then
+  typeset _tmp='' _fin='' _sello='' _col=0 _rc=0
+  [[ -n $C_FIN ]] && _col=1
+  _sello=$(date '+%Y%m%d-%H%M%S')
+  [[ -e $DIR_INFORMES || -L $DIR_INFORMES ]] || mkdir -p -m 700 -- "$DIR_INFORMES" 2>/dev/null
+  if [[ -d $DIR_INFORMES && ! -L $DIR_INFORMES && -O $DIR_INFORMES ]] \
+     && chmod 700 "$DIR_INFORMES" 2>/dev/null \
+     && _tmp=$(mktemp "$DIR_INFORMES/.en-curso.XXXXXX" 2>/dev/null) && [[ -n $_tmp ]]; then
+    { print -r -- "$(L 'Informe de' 'Report of') ssh-postcuantico-mac.sh $VERSION"
+      print -r -- "$(L 'Fecha' 'Date'): $(date '+%Y-%m-%d %H:%M:%S %z')"
+      print; } >> $_tmp
+    # Este proceso solo espera y guarda: sin el Resultado al salir. Ctrl-C llega también
+    # a la ejecución hija, que lo trata; tee -i lo ignora para no perder el final.
+    trap - EXIT
+    trap ':' INT TERM HUP
+    _SSHPQ_INFORME=$_tmp _SSHPQ_COLOR=$_col /bin/zsh -- "$SCRIPT" --lang $IDIOMA "$@" 2>&1 | tee -i -a -- "$_tmp"
+    _rc=${pipestatus[1]}
+    _fin="$DIR_INFORMES/$(L informe report)-$_sello.txt"
+    typeset -i _n=2
+    while [[ -e $_fin || -L $_fin ]]; do _fin="$DIR_INFORMES/$(L informe report)-$_sello-$_n.txt"; _n+=1; done
+    if ( umask 077; sed -e $'s/\e\\[[0-9;]*m//g' < "$_tmp" > "$_fin" ) 2>/dev/null; then
+      rm -f -- "$_tmp"
+      print -r -- "$(L 'Informe guardado' 'Report saved'): ~${_fin#$CASA}"
+    else
+      rm -f -- "$_tmp" "$_fin"
+      print -u2 -r -- "$(L 'AVISO: no se ha podido guardar el informe.' 'WARNING: the report could not be saved.')"
+    fi
+    exit $_rc
+  fi
+  print -u2 -r -- "$(L 'AVISO: no se puede crear la carpeta del informe' 'WARNING: the report folder cannot be created'):"
+  print -u2 -r -- "  ~${DIR_INFORMES#$CASA}. $(L 'El script sigue sin informe.' 'The script continues without a report.')"
+  unset _tmp _fin _sello _col _rc
+fi
 
 # Todos los ssh del Mac: los del PATH (el primero es el que se usa al escribir "ssh"), el
 # de Apple y los de Homebrew y MacPorts aunque no estén en el PATH.
@@ -1482,7 +1563,7 @@ aplicar() {
         break
       fi
     done
-    ESTADO=$(estado_kex) $(L 'La prueba previa no es correcta. No hay cambios.' 'The test before the change is not correct. No changes.')
+    ESTADO="$(estado_kex) $(L 'La prueba previa no es correcta. No hay cambios.' 'The test before the change is not correct. No changes.')"
     return 1
   fi
   est OK "$(L 'Prueba previa (en un fichero aparte).' 'Test before the change (in a separate file).')"
@@ -1495,12 +1576,12 @@ aplicar() {
        "The improvement overrides this list for your user. Ask the Mac administrator first."
     local r clave=$(L ANULAR OVERRIDE)
     [[ -t 0 ]] || error "$(L 'no hay una Terminal para responder.' 'there is no Terminal to answer.')" "$(L 'Ejecuta el script en Terminal.' 'Run the script in Terminal.')"
-    read -r "r?$(L "Para continuar, escribe $clave. Para cancelar, pulsa Intro: " "To continue, type $clave. To cancel, press Return: ")" || r=''
-    [[ $r == $clave ]] || { ESTADO=$(estado_kex) $(L 'Mejora cancelada.' 'Improvement cancelled.'); return 1 }
+    leer r "$(L "Para continuar, escribe $clave. Para cancelar, pulsa Intro: " "To continue, type $clave. To cancel, press Return: ")" || r=''
+    [[ $r == $clave ]] || { ESTADO="$(estado_kex) $(L 'Mejora cancelada.' 'Improvement cancelled.')"; return 1 }
   fi
 
   print
-  preguntar_si "$(L '¿Aplicar la mejora?' 'Apply the improvement?')" || { ESTADO=$(estado_kex) $(L 'Mejora cancelada.' 'Improvement cancelled.'); SIGUIENTE=''; return 1 }
+  preguntar_si "$(L '¿Aplicar la mejora?' 'Apply the improvement?')" || { ESTADO="$(estado_kex) $(L 'Mejora cancelada.' 'Improvement cancelled.')"; SIGUIENTE=''; return 1 }
 
   local creo_dir=0
   if [[ ! -d $DIR_SSH ]]; then
@@ -1552,7 +1633,7 @@ aplicar() {
       QUE_CAMBIO=$(L 'líneas añadidas (sin verificar).' 'lines added (not verified).')
       SIGUIENTE="$(L 'Revisa ~/.ssh/config. Copia' 'Check ~/.ssh/config. Copy'): ~/.ssh/${bak:t}"
     else
-      ESTADO=$(estado_kex) $(L 'La verificación falló.' 'The verification failed.')
+      ESTADO="$(estado_kex) $(L 'La verificación falló.' 'The verification failed.')"
       QUE_CAMBIO=$(L 'ninguno. El script restauró el estado anterior.' 'none. The script restored the previous state.')
       (( creo_dir )) && QUE_CAMBIO+=" $(L 'Queda la carpeta ~/.ssh vacía.' 'The empty ~/.ssh folder remains.')"
       SIGUIENTE=''
@@ -1902,16 +1983,16 @@ probar_servidores() {
   titulo "$(L Servidores Servers)"
   d2 "Conexión sin autenticación: no inicia sesión y no envía claves." "Connection without authentication: no session starts and no key is sent."
   d2 "La tabla muestra el nombre, no la dirección." "The table shows the name, not the address."
-  est WARN "$(L 'Lo que escribes queda en la pantalla. Quítalo antes de compartir la salida.' 'What you type stays on the screen. Remove it before you share the output.')"
+  est WARN "$(L 'Lo que escribes queda en la pantalla y en el informe. Quítalo antes de compartirlos.' 'What you type stays on the screen and in the report. Remove it before you share them.')"
   [[ -t 0 ]] || error "$(L 'no hay una Terminal para responder.' 'there is no Terminal to answer.')" "$(L 'Para una lista, usa: --servidores lista.txt' 'For a list, use: --servers list.txt')"
   local etiqueta destino puerto
   while true; do
     print
-    read -r "etiqueta?$(L 'Nombre (Intro para terminar): ' 'Name (Return to finish): ')" || break    # Ctrl-D también termina
+    leer etiqueta "$(L 'Nombre (Intro para terminar): ' 'Name (Return to finish): ')" || break    # Ctrl-D también termina
     [[ -z $etiqueta || $etiqueta == (s|S|salir|SALIR|q|Q|quit|exit) ]] && break
-    read -r "destino?$(L 'Dirección: ' 'Address: ')" || break
+    leer destino "$(L 'Dirección: ' 'Address: ')" || break
     [[ -z $destino ]] && break
-    read -r "puerto?$(L 'Puerto (Intro: el de ~/.ssh/config o el 22)' 'Port (Return: the one in ~/.ssh/config, or 22)'): " || break
+    leer puerto "$(L 'Puerto (Intro: el de ~/.ssh/config o el 22)' 'Port (Return: the one in ~/.ssh/config, or 22)'): " || break
     (( ${#etiqueta} > ANCHO )) && ANCHO=${#etiqueta}
     cabecera_tabla
     probar_uno "$etiqueta" "$destino" "$puerto"
