@@ -1,5 +1,5 @@
 #!/bin/zsh
-# ssh-postcuantico-mac.sh, versión 2.11.0
+# ssh-postcuantico-mac.sh, versión 2.12.0 (14 de diciembre de 2026)
 #
 # QUÉ HACE
 #   Revisa cómo protege tu Mac las conexiones SSH: las que usan, por ejemplo, git
@@ -147,7 +147,7 @@
 #   https://github.com/luisgranana/ssh-postcuantico-mac
 
 # ==== ENGLISH HELP ====
-# ssh-postcuantico-mac.sh, version 2.11.0
+# ssh-postcuantico-mac.sh, version 2.12.0 (14 December 2026)
 #
 # WHAT IT DOES
 #   Checks how your Mac protects SSH connections: those used, for example, by git
@@ -314,7 +314,12 @@ emulate zsh
 setopt no_unset pipe_fail
 
 readonly SCRIPT=${0:A}
-readonly VERSION='2.11.0'
+readonly VERSION='2.12.0'
+readonly FECHA_VERSION='2026-12-14'   # fecha de publicación de esta versión (AAAA-MM-DD)
+fecha_version() {   # fecha de la versión: 14/12/2026 en español, 2026-12-14 en inglés
+  if [[ $IDIOMA == en ]]; then print -r -- $FECHA_VERSION
+  else print -r -- "${FECHA_VERSION[9,10]}/${FECHA_VERSION[6,7]}/${FECHA_VERSION[1,4]}"; fi
+}
 
 # Marcas que deja en ~/.ssh/config (no cambiar: así se reconocen instalaciones anteriores)
 readonly MARCA='# ssh-postcuantico-mac: línea añadida por ssh-postcuantico-mac.sh (no borrar esta marca a mano)'
@@ -592,8 +597,8 @@ if (( INFORME )) && [[ -z ${_SSHPQ_INFORME:-} ]]; then
   if [[ -d $DIR_INFORMES && ! -L $DIR_INFORMES && -O $DIR_INFORMES ]] \
      && chmod 700 "$DIR_INFORMES" 2>/dev/null \
      && _tmp=$(mktemp "$DIR_INFORMES/.en-curso.XXXXXX" 2>/dev/null) && [[ -n $_tmp ]]; then
-    { print -r -- "$(L 'Informe de' 'Report of') ssh-postcuantico-mac.sh $VERSION"
-      print -r -- "$(L 'Fecha' 'Date'): $(date '+%Y-%m-%d %H:%M:%S %z')"
+    { print -r -- "$(L 'Informe de' 'Report of') ssh-postcuantico-mac.sh $VERSION ($(fecha_version))"
+      print -r -- "$(L 'Fecha del informe' 'Report date'): $(date '+%Y-%m-%d %H:%M:%S %z')"
       print; } >> $_tmp
     # Este proceso solo espera y guarda: sin el Resultado al salir. Ctrl-C llega también
     # a la ejecución hija, que lo trata; tee -i lo ignora para no perder el final.
@@ -2299,7 +2304,7 @@ consultar_actualizaciones() {
 # ---------- principal ----------
 
 cabecera() {
-  di "ssh-postcuantico-mac.sh $VERSION. $(L Opción Option): $OPCION_TXT"
+  di "ssh-postcuantico-mac.sh $VERSION ($(fecha_version)). $(L Opción Option): $OPCION_TXT"
   di "$(L 'Para ver qué significa cada paso' 'To see what each step means'): zsh ${SCRIPT:t} $(L --ayuda --help)"
 }
 

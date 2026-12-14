@@ -1,5 +1,9 @@
 # Cambios
 
+## 2.12.0 (2026-12-14)
+
+- La primera línea de la salida y el informe dicen la fecha de la versión, además del número: `ssh-postcuantico-mac.sh 2.12.0 (14/12/2026)`. También la ayuda (`--ayuda`). En el informe, la fecha de la ejecución se llama ahora "Fecha del informe".
+
 ## 2.11.0 (2026-12-14)
 
 - Historial (`--comprobar`, paso 5) más claro. Dice que son los cambios que el script hizo con tu permiso y que "Antes" y "Después" son el primer método. Ya no suma a la mejora las líneas que cambiaste tú en `~/.ssh/config`: las cuenta aparte ("Después, hasta el cambio 2: 3 líneas cambiadas por ti o por otro programa"). Las líneas `Ciphers` del script ya no cuentan como otras líneas.
