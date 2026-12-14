@@ -1,5 +1,5 @@
 #!/bin/zsh
-# ssh-postcuantico-mac.sh, versión 2.10.0
+# ssh-postcuantico-mac.sh, versión 2.11.0
 #
 # QUÉ HACE
 #   Revisa cómo protege tu Mac las conexiones SSH: las que usan, por ejemplo, git
@@ -84,8 +84,10 @@
 #      Al final, si tu configuración obliga a algoritmos antiguos (firma RSA con
 #      SHA-1 o solo intercambios antiguos), en general o en un bloque Host. GitHub
 #      los rechaza desde el 13 de enero de 2027.
-#   5. Historial (solo con --comprobar): cada cambio de este script, con el antes
-#      y el después.
+#   5. Historial (solo con --comprobar): cada cambio que este script hizo con tu
+#      permiso (aplicar o deshacer la mejora), con el primer método antes y
+#      después, y la copia que guardó. Si después cambiaste ~/.ssh/config a mano
+#      (o lo cambió otro programa), dice cuántas líneas.
 #   Resultado: opción usada, estado, cambios en el Mac y siguiente paso.
 #   Colores: en Terminal, OK en verde, WARN en amarillo, FAIL y ERR en rojo. El
 #   texto dice lo mismo sin color. Sin color: NO_COLOR=1 delante del comando, o al
@@ -145,7 +147,7 @@
 #   https://github.com/luisgranana/ssh-postcuantico-mac
 
 # ==== ENGLISH HELP ====
-# ssh-postcuantico-mac.sh, version 2.10.0
+# ssh-postcuantico-mac.sh, version 2.11.0
 #
 # WHAT IT DOES
 #   Checks how your Mac protects SSH connections: those used, for example, by git
@@ -234,8 +236,10 @@
 #      At the end, if your configuration forces old algorithms (RSA signing with
 #      SHA-1 or only old key exchanges), in general or in a Host block. GitHub
 #      rejects them from 13 January 2027.
-#   5. History (only with --check): each change made by this script, before and
-#      after.
+#   5. History (only with --check): each change that this script made with your
+#      permission (apply or undo the improvement), with the first method before
+#      and after, and the copy that it saved. If you then changed ~/.ssh/config
+#      by hand (or another program changed it), it says how many lines.
 #   Result: option used, status, changes on the Mac and next step.
 #   Colors: in Terminal, OK in green, WARN in yellow, FAIL and ERR in red. The
 #   text says the same without color. No color: NO_COLOR=1 before the command, or
@@ -310,7 +314,7 @@ emulate zsh
 setopt no_unset pipe_fail
 
 readonly SCRIPT=${0:A}
-readonly VERSION='2.10.0'
+readonly VERSION='2.11.0'
 
 # Marcas que deja en ~/.ssh/config (no cambiar: así se reconocen instalaciones anteriores)
 readonly MARCA='# ssh-postcuantico-mac: línea añadida por ssh-postcuantico-mac.sh (no borrar esta marca a mano)'
@@ -689,7 +693,12 @@ escribir_atomico() {   # contenido de $2 en $1, de una vez (temporal + mv), perm
 copia_seguridad() {   # copia del estado anterior (vacía y marcada "noexistia" si no había config)
   local bak sufijo=''
   [[ -f $CFG ]] || sufijo='-noexistia'
-  bak=$(mktemp "$DIR_SSH/$PREFIJO_BAK$(date +%Y%m%d-%H%M%S)${sufijo}-XXXX") || return 1
+  # El nombre lleva la fecha y la hora, que dan el orden del historial: si ya hay una copia
+  # de este mismo segundo, espera al siguiente.
+  local sello; local -a hay
+  sello=$(date +%Y%m%d-%H%M%S); hay=("$DIR_SSH/$PREFIJO_BAK$sello"*(N))
+  while (( ${#hay} )); do sleep 1; sello=$(date +%Y%m%d-%H%M%S); hay=("$DIR_SSH/$PREFIJO_BAK$sello"*(N)); done
+  bak=$(mktemp "$DIR_SSH/$PREFIJO_BAK$sello${sufijo}-XXXX") || return 1
   if [[ -f $CFG ]]; then
     cp -p -- "$CFG" "$bak" || { rm -f -- "$bak"; return 1 }
   else
@@ -1391,6 +1400,28 @@ lineas_kex() {   # líneas KexAlgorithms de un fichero, con número (solo nombre
   grep -niE -e '^[[:space:]]*kexalgorithms([[:space:]]|=)' -- "$1" | sed "s/^\([0-9]*\):[[:space:]]*/     $(L línea line) \1: /"
 }
 
+# El fichero sin las líneas de este script (marca, Match all, KexAlgorithms y Ciphers que
+# siguen) y sin líneas en blanco. Si dos copias dan lo mismo, nadie más cambió el fichero.
+sin_lineas_script() {
+  [[ -f $1 ]] || return 0
+  awk -v m1="$MARCA" -v m2="$MARCA_ANTIGUA" -v m3="$MARCA_LINUX" '
+    $0==m1 || $0==m2 || $0==m3 { dentro=1; next }
+    dentro { t=$0; gsub(/^[ \t]+|[ \t]+$/, "", t); l=tolower(t)
+             if (l == "match all" || l ~ /^(kexalgorithms|ciphers)([ \t=]|$)/) next
+             dentro=0 }
+    /^[ \t]*$/ { next }
+    { print }' "$1"
+}
+# Solo las líneas de este script (sin la marca).
+lineas_script() {
+  [[ -f $1 ]] || return 0
+  awk -v m1="$MARCA" -v m2="$MARCA_ANTIGUA" -v m3="$MARCA_LINUX" '
+    $0==m1 || $0==m2 || $0==m3 { dentro=1; next }
+    dentro { t=$0; gsub(/^[ \t]+|[ \t]+$/, "", t); l=tolower(t)
+             if (l == "match all" || l ~ /^(kexalgorithms|ciphers)([ \t=]|$)/) { print t; next }
+             dentro=0 }' "$1"
+}
+
 paso_historial() {
   titulo "5. $(L Historial History)"
   local c
@@ -1403,13 +1434,15 @@ paso_historial() {
     d2 "Este script no ha hecho cambios en tu usuario." "This script has made no changes for your user."
     return 0
   fi
+  d2 "Cambios que este script hizo en tu ~/.ssh/config con tu permiso, del más antiguo al más reciente. Antes de cada cambio, guarda una copia." \
+     "Changes that this script made in your ~/.ssh/config with your permission, oldest first. Before each change, it saves a copy."
 
   local fiable=0 actual_real actual_rec
   actual_real=$(lista_kex "${CLIENTES[1]}") || actual_real=''
   actual_rec=$(efectivo_con "$CFG") || actual_rec=''
   [[ -n $actual_real && $actual_real == $actual_rec ]] && fiable=1
 
-  local i antes despues fecha nombre otras ef_a ef_d que_paso lin
+  local i antes despues fecha nombre otras ef_a ef_d que_paso lin cuantas
   for (( i = 1; i <= ${#copias}; i++ )); do
     antes=${copias[i]}
     if (( i < ${#copias} )); then despues=${copias[i+1]}; else despues=$CFG; fi
@@ -1421,15 +1454,16 @@ paso_historial() {
 
     if ! tiene_marca "$antes" && tiene_marca "$despues"; then que_paso=$(L 'Mejora aplicada.' 'Improvement applied.')
     elif tiene_marca "$antes" && ! tiene_marca "$despues"; then que_paso=$(L 'Mejora deshecha.' 'Improvement undone.')
-    else que_paso=$(L 'Cambio manual (sin la marca de este script).' 'Manual change (without the mark of this script).'); fi
+    elif [[ $(lineas_script "$antes") != "$(lineas_script "$despues")" ]]; then que_paso=$(L 'Líneas de la mejora actualizadas.' 'Improvement lines updated.')
+    else que_paso=$(L 'Copia sin cambios en las líneas de la mejora.' 'Copy without changes in the improvement lines.'); fi
     [[ $nombre == *-noexistia-* ]] && que_paso+=" $(L 'Antes no había ~/.ssh/config.' 'There was no ~/.ssh/config before.')"
 
     di "$i. $fecha. $que_paso"
     if (( fiable )); then
       ef_a=$(efectivo_con "$antes") || ef_a=''
       if [[ $despues == $CFG ]]; then ef_d=$actual_real; else ef_d=$(efectivo_con "$despues") || ef_d=''; fi
-      di "   $(L 'Antes:  ' 'Before: ') ${ef_a%%,*} ($(tipo "${ef_a%%,*}"))"
-      di "   $(L 'Después:' 'After:  ') ${ef_d%%,*} ($(tipo "${ef_d%%,*}"))"
+      di "   $(L 'Primer método antes:  ' 'First method before: ') ${ef_a%%,*} ($(tipo "${ef_a%%,*}"))"
+      di "   $(L 'Primer método después:' 'First method after:  ') ${ef_d%%,*} ($(tipo "${ef_d%%,*}"))"
     else
       di "   $(L 'Líneas KexAlgorithms antes' 'KexAlgorithms lines before'):"
       lin=$(lineas_kex "$antes"); if [[ -n $lin ]]; then print -r -- "$lin"; else di "     $(L '(ninguna)' '(none)')"; fi
@@ -1437,13 +1471,22 @@ paso_historial() {
       if [[ -f $despues ]]; then lin=$(lineas_kex "$despues"); else lin=''; fi
       if [[ -n $lin ]]; then print -r -- "$lin"; else di "     $(L '(ninguna)' '(none)')"; fi
     fi
-    if [[ -f $despues ]]; then
-      otras=$(diff -- "$antes" "$despues" 2>/dev/null | grep -E '^[<>]' \
-              | grep -viE -e '^[<>][[:space:]]+(kexalgorithms([[:space:]]|=)|match[[:space:]]+all[[:space:]]*$|# (ssh-pq-kex|ssh-postcuantico-mac|ssh-postcuantico-linux):|$)' | wc -l | tr -d ' ')
-      (( otras > 0 )) && di "   $(L "Otras líneas cambiadas: $otras (no se muestran)." "Other changed lines: $otras (not shown).")"
-    fi
     if [[ $nombre == *-noexistia-* ]]; then di "   $(L Registro Record): ~/.ssh/$nombre"
-    else di "   $(L 'Copia' 'Copy'): ~/.ssh/$nombre"; fi
+    else di "   $(L 'Copia de antes' 'Copy from before'): ~/.ssh/$nombre"; fi
+    # Lo que cambió en el fichero fuera de este script, entre este cambio y el siguiente
+    # (o hasta hoy). Las líneas del script y las líneas en blanco no cuentan.
+    if [[ -f $despues ]]; then
+      otras=$(diff <(sin_lineas_script "$antes") <(sin_lineas_script "$despues") 2>/dev/null | grep -cE '^[<>]')
+      if (( otras > 0 )); then
+        if (( otras == 1 )); then cuantas=$(L '1 línea cambiada por ti o por otro programa' '1 line changed by you or by another program')
+        else cuantas=$(L "$otras líneas cambiadas por ti o por otro programa" "$otras lines changed by you or by another program"); fi
+        if [[ $despues == $CFG ]]; then
+          di "   $(L 'Desde entonces' 'Since then'): $cuantas."
+        else
+          di "   $(L "Después, hasta el cambio $(( i + 1 ))" "Then, until change $(( i + 1 ))"): $cuantas."
+        fi
+      fi
+    fi
   done
 }
 

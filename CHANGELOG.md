@@ -1,5 +1,10 @@
 # Cambios
 
+## 2.11.0 (2026-12-14)
+
+- Historial (`--comprobar`, paso 5) más claro. Dice que son los cambios que el script hizo con tu permiso y que "Antes" y "Después" son el primer método. Ya no suma a la mejora las líneas que cambiaste tú en `~/.ssh/config`: las cuenta aparte ("Después, hasta el cambio 2: 3 líneas cambiadas por ti o por otro programa"). Las líneas `Ciphers` del script ya no cuentan como otras líneas.
+- Corregido: dos cambios en el mismo segundo podían salir en el historial en orden equivocado. Ahora el script espera al segundo siguiente antes de guardar la copia.
+
 ## 2.10.0 (2026-12-14)
 
 - Informe: cada ejecución guarda la salida, sin colores, en un fichero de texto con la versión del script, el día y la hora, en `~/Library/Logs/ssh-postcuantico` (carpeta solo para tu usuario, fuera de iCloud). El informe también tiene lo que respondes a las preguntas. Al final, el script dice el nombre del fichero. `--sin-informe` (`--no-report`) no lo guarda. Con `--ayuda` no se guarda.
