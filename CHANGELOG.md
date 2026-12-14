@@ -1,5 +1,9 @@
 # Cambios
 
+## 2.12.1 (2026-12-14)
+
+- La primera línea de la salida (nombre, versión y fecha) ya no se parte en dos con las opciones largas, como `--actualizaciones`: la opción va ahora en su propia línea.
+
 ## 2.12.0 (2026-12-14)
 
 - La primera línea de la salida y el informe dicen la fecha de la versión, además del número: `ssh-postcuantico-mac.sh 2.12.0 (14/12/2026)`. También la ayuda (`--ayuda`). En el informe, la fecha de la ejecución se llama ahora "Fecha del informe".

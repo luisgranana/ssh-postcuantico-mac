@@ -1,5 +1,5 @@
 #!/bin/zsh
-# ssh-postcuantico-mac.sh, versión 2.12.0 (14 de diciembre de 2026)
+# ssh-postcuantico-mac.sh, versión 2.12.1 (14 de diciembre de 2026)
 #
 # QUÉ HACE
 #   Revisa cómo protege tu Mac las conexiones SSH: las que usan, por ejemplo, git
@@ -147,7 +147,7 @@
 #   https://github.com/luisgranana/ssh-postcuantico-mac
 
 # ==== ENGLISH HELP ====
-# ssh-postcuantico-mac.sh, version 2.12.0 (14 December 2026)
+# ssh-postcuantico-mac.sh, version 2.12.1 (14 December 2026)
 #
 # WHAT IT DOES
 #   Checks how your Mac protects SSH connections: those used, for example, by git
@@ -314,7 +314,7 @@ emulate zsh
 setopt no_unset pipe_fail
 
 readonly SCRIPT=${0:A}
-readonly VERSION='2.12.0'
+readonly VERSION='2.12.1'
 readonly FECHA_VERSION='2026-12-14'   # fecha de publicación de esta versión (AAAA-MM-DD)
 fecha_version() {   # fecha de la versión: 14/12/2026 en español, 2026-12-14 en inglés
   if [[ $IDIOMA == en ]]; then print -r -- $FECHA_VERSION
@@ -2304,7 +2304,8 @@ consultar_actualizaciones() {
 # ---------- principal ----------
 
 cabecera() {
-  di "ssh-postcuantico-mac.sh $VERSION ($(fecha_version)). $(L Opción Option): $OPCION_TXT"
+  di "ssh-postcuantico-mac.sh $VERSION ($(fecha_version))"
+  di "$(L Opción Option): $OPCION_TXT"
   di "$(L 'Para ver qué significa cada paso' 'To see what each step means'): zsh ${SCRIPT:t} $(L --ayuda --help)"
 }
 
