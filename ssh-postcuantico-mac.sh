@@ -1,5 +1,5 @@
 #!/bin/zsh
-# ssh-postcuantico-mac.sh, versión 2.16.0 (15 de diciembre de 2026)
+# ssh-postcuantico-mac.sh, versión 2.17.0 (15 de diciembre de 2026)
 #
 # QUÉ HACE
 #   Revisa cómo protege tu Mac las conexiones SSH: las que usan, por ejemplo, git
@@ -158,7 +158,7 @@
 #   https://github.com/luisgranana/ssh-postcuantico-mac
 
 # ==== ENGLISH HELP ====
-# ssh-postcuantico-mac.sh, version 2.16.0 (15 December 2026)
+# ssh-postcuantico-mac.sh, version 2.17.0 (15 December 2026)
 #
 # WHAT IT DOES
 #   Checks how your Mac protects SSH connections: those used, for example, by git
@@ -336,7 +336,7 @@ emulate zsh
 setopt no_unset pipe_fail
 
 readonly SCRIPT=${0:A}
-readonly VERSION='2.16.0'
+readonly VERSION='2.17.0'
 readonly FECHA_VERSION='2026-12-15'   # fecha de publicación de esta versión (AAAA-MM-DD)
 fecha_version() {   # fecha de la versión: 14/12/2026 en español, 2026-12-14 en inglés
   if [[ $IDIOMA == en ]]; then print -r -- $FECHA_VERSION
@@ -1457,7 +1457,8 @@ revisar_antiguos() {
 # Solo lectura. Comprueba lo que más a menudo deja una puerta abierta:
 # - la comprobación de la clave del servidor (sin ella, un intermediario se hace pasar por él);
 # - el reenvío del agente y de X11 (un servidor comprometido podría usar tus claves);
-# - los permisos de ~/.ssh, de ~/.ssh/config y de las claves privadas;
+# - las claves que se quedan en el agente sin límite de tiempo (AddKeysToAgent yes);
+# - los permisos de ~/.ssh, de ~/.ssh/config, de las claves privadas y de allowed_signers;
 # - las claves privadas sin contraseña o con el formato antiguo (contraseña protegida con MD5);
 # - si este Mac acepta conexiones SSH (Sesión remota).
 # Nunca muestra ni guarda el contenido de una clave privada: ssh-keygen solo dice si se
@@ -1486,7 +1487,7 @@ claves_privadas() {
 }
 
 revisar_ajustes() {
-  local x h dest g v fallo=0 aviso=0
+  local x h dest g v akta='' fallo=0 aviso=0
   local -a destinos=() shk_g=() shk_h=() fwd_g=() fwd_h=() pasos=() sinpq=() sug=() temas=()
   local -A visto=()
   local gen=$(L 'Configuración general' 'General configuration')
@@ -1505,6 +1506,7 @@ revisar_ajustes() {
     [[ -n ${visto[$h]-} ]] && continue
     visto[$h]=1
     g=$("${CLIENTES[1]}" -G -o ProxyJump=none -o ProxyCommand=none "$dest" 2>/dev/null) || continue
+    [[ $h == $gen ]] && akta=$(print -r -- "$g" | awk 'tolower($1)=="addkeystoagent"{print tolower($2); exit}')
     v=$(print -r -- "$g" | awk 'tolower($1)=="stricthostkeychecking"{print tolower($2); exit}')
     if [[ $v == (no|false|off) ]] || print -r -- "$g" | awk 'tolower($1)=="userknownhostsfile"{for(i=2;i<=NF;i++) if($i=="/dev/null") f=1} END{exit !f}'; then
       if [[ $h == $gen ]]; then shk_g+=($h); else shk_h+=($h); fi
@@ -1555,6 +1557,15 @@ revisar_ajustes() {
     est OK "$(L 'Reenvío del agente y de X11: desactivado.' 'Agent and X11 forwarding: off.')"
   fi
 
+  # Claves en el agente sin límite de tiempo (AddKeysToAgent yes o ask; ssh -G dice "true" o "yes"). Mientras están,
+  # cualquier programa de tu usuario puede pedirle al agente que firme con ellas. Con un
+  # tiempo ("1h"), salen del agente al pasar; ssh -G lo muestra en segundos.
+  if [[ $akta == (yes|true|ask) ]]; then
+    temas+=("$(L 'agente' 'agent')"); aviso=1
+    est WARN "$(L 'Agente: las claves se quedan en el agente hasta que cierras la sesión (AddKeysToAgent yes). Mientras están, cualquier programa tuyo las puede usar sin preguntarte.' 'Agent: the keys stay in the agent until you log out (AddKeysToAgent yes). While they are there, any program of yours can use them without asking you.')"
+    pasos+=("$(L 'Agente: en ~/.ssh/config, en la línea AddKeysToAgent, cambia yes por 1h. Pasada una hora, la clave sale del agente. Si su contraseña está en el llavero (UseKeychain yes), ssh la vuelve a cargar sin preguntarte. Para encontrar la línea:' 'Agent: in ~/.ssh/config, on the AddKeysToAgent line, change yes to 1h. After one hour, the key goes out of the agent. If its passphrase is in the keychain (UseKeychain yes), ssh loads it again without asking you. To find the line:')"$'\n'"> grep -ni addkeystoagent ~/.ssh/config")
+  fi
+
   # Permisos
   local yo=$(id -u) m u
   local -a perm=() ajenos=() privs=()
@@ -1586,6 +1597,27 @@ revisar_ajustes() {
     est OK "$(L 'Permisos de ~/.ssh, de ~/.ssh/config y de las claves privadas: solo para ti.' 'Permissions of ~/.ssh, ~/.ssh/config and the private keys: only for you.')"
   fi
 
+  # allowed_signers: la lista con la que git comprueba las firmas en este Mac. Quien la
+  # pueda cambiar puede hacer pasar su firma por tuya en este Mac (no cambia tu firma ni
+  # lo que muestra GitHub): por eso es WARN. Si es un enlace, cuenta el fichero real.
+  local asf='' asr asv
+  command -v git >/dev/null 2>&1 && asf=$(git config --get gpg.ssh.allowedSignersFile 2>/dev/null)
+  [[ $asf == \~/* ]] && asf="$CASA/${asf#\~/}"
+  if [[ -n $asf && -f $asf ]]; then
+    asr=${asf:A}
+    [[ $asf == $CASA/* ]] && asv="~${asf#$CASA}" || asv=$asf
+    u=$(uid_de $asr); m=$(modo_octal $asr)
+    if [[ -n $u && $u != $yo ]]; then
+      temas+=("$(L 'permisos' 'permissions')"); aviso=1
+      est WARN "$(L "Permisos: el dueño de $asv no eres tú. Es la lista con la que git comprueba tus firmas: otro usuario puede hacer pasar su firma por tuya en este Mac." "Permissions: you are not the owner of $asv. It is the list that git uses to check your signatures: another user can make their signature look like yours on this Mac.")"
+      pasos+=("$(L 'Permisos: usa un allowed_signers tuyo. Cópialo y dile a git dónde está:' 'Permissions: use an allowed_signers file of your own. Copy it and tell git where it is:')"$'\n'"> cp $asv ~/.ssh/allowed_signers.nuevo"$'\n'"> mv ~/.ssh/allowed_signers.nuevo ~/.ssh/allowed_signers"$'\n'"> git config --global gpg.ssh.allowedSignersFile ~/.ssh/allowed_signers")
+    elif [[ -n $m ]] && (( (8#$m & 8#022) )); then
+      temas+=("$(L 'permisos' 'permissions')"); aviso=1
+      est WARN "$(L "Permisos: otros usuarios pueden cambiar $asv. Es la lista con la que git comprueba tus firmas: podrían hacer pasar su firma por tuya en este Mac." "Permissions: other users can change $asv. It is the list that git uses to check your signatures: they could make their signature look like yours on this Mac.")"
+      pasos+=("$(L 'Permisos: deja allowed_signers para que solo tú lo puedas cambiar:' 'Permissions: make allowed_signers so that only you can change it:')"$'\n'"> chmod 644 $asv")
+    fi
+  fi
+
   # Contraseña y formato de las claves privadas
   local cab err
   local -a sin=() viejo=() nocomp=()
@@ -1608,7 +1640,7 @@ revisar_ajustes() {
     local cmds='' k
     for k in $sin $viejo; do cmds+=$'\n'"> ssh-keygen -p -f ~/.ssh/$k"; done
     pasos+=("$(L 'Contraseña de las claves: pon una (o la misma, para pasar al formato nuevo). La clave no cambia y los servidores no notan nada:' 'Key passphrases: set one (or the same one, to move to the new format). The key does not change and the servers notice nothing:')$cmds")
-    pasos+=("$(L 'Contraseña de las claves: para no escribirla cada vez, deja que la guarde el llavero de macOS. Añade estas líneas al principio de ~/.ssh/config (IgnoreUnknown evita un error en el ssh de Homebrew, que no conoce UseKeychain):' 'Key passphrases: to not type them each time, let the macOS keychain keep them. Add these lines at the start of ~/.ssh/config (IgnoreUnknown avoids an error in the Homebrew ssh, which does not know UseKeychain):')"$'\n'"> Host *"$'\n'">   IgnoreUnknown UseKeychain"$'\n'">   UseKeychain yes"$'\n'">   AddKeysToAgent yes")
+    pasos+=("$(L 'Contraseña de las claves: para no escribirla cada vez, deja que la guarde el llavero de macOS. La clave está en el agente una hora; luego ssh la vuelve a cargar sin preguntarte. Añade estas líneas al principio de ~/.ssh/config (IgnoreUnknown evita un error en el ssh de Homebrew, que no conoce UseKeychain):' 'Key passphrases: to not type them each time, let the macOS keychain keep them. The key stays in the agent for one hour; then ssh loads it again without asking you. Add these lines at the start of ~/.ssh/config (IgnoreUnknown avoids an error in the Homebrew ssh, which does not know UseKeychain):')"$'\n'"> Host *"$'\n'">   IgnoreUnknown UseKeychain"$'\n'">   UseKeychain yes"$'\n'">   AddKeysToAgent 1h")
   elif (( ${#privs} > ${#nocomp} )); then
     est OK "$(L 'Claves privadas: tienen contraseña y el formato nuevo.' 'Private keys: they have a passphrase and the new format.')"
   fi

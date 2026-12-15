@@ -1,5 +1,12 @@
 # Cambios
 
+## 2.17.0 (2026-12-15)
+
+Mac, Linux y Windows.
+
+- Agente (Mac y Linux): WARN si `AddKeysToAgent yes` deja las claves en el agente hasta que cierras la sesión. Mientras están, cualquier programa de tu usuario las puede usar sin preguntarte. El paso propone `AddKeysToAgent 1h`. En el Mac, con la contraseña en el llavero (`UseKeychain yes`), ssh vuelve a cargar la clave sin preguntar; en Linux, la pide otra vez. El paso de las claves sin contraseña propone también `AddKeysToAgent 1h`.
+- Firma de git: WARN si otros usuarios pueden cambiar el fichero `allowed_signers` (el de `gpg.ssh.allowedSignersFile`) o si su dueño no eres tú. Con él podrían hacer pasar su firma por tuya en este equipo; no cambia tu firma ni lo que muestra GitHub. Si es un enlace, se comprueba el fichero real.
+
 ## 2.16.0 (2026-12-15)
 
 Mac, Linux y Windows.
