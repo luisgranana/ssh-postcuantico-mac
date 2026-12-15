@@ -1,5 +1,15 @@
 # Cambios
 
+## 2.15.0 (2026-12-15)
+
+Mac y Linux. Windows: sin cambios (solo el número de versión).
+
+- Paso 4: aviso si un bloque Host tiene una línea `KexAlgorithms` sin ningún método post-cuántico. El paso da la línea corregida, con el mejor post-cuántico que admiten todos tus ssh delante; si el servidor no lo admite, ssh usa el siguiente.
+- Servidor SSH en el propio equipo: en el Mac, el script solo dice "Sesión remota" si `launchctl` lo confirma (sin `sudo`); si no, dice que hay un servidor en el puerto 22 y cómo ver qué programa es. En macOS 27, añade que su servidor SSH funciona sin aislamiento (CVE-2026-106588, gravedad baja). En Linux, distingue el servicio `sshd`/`ssh` (también `ssh.socket` de Ubuntu) de otros programas.
+- Firma de git: si tu clave de firma no está en `allowed_signers`, el paso da los comandos para añadirla (con tu `user.email`) y, si hace falta, para configurar `gpg.ssh.allowedSignersFile`.
+- Resultado más claro: "Ajustes de seguridad" dice ahora qué hay que revisar, por su nombre (por ejemplo, "Sesión remota"), en vez de "se pueden mejorar". Cada paso empieza por ese mismo nombre ("Sesión remota: …", "Firma de git: …"), para saber a qué se refiere.
+- Firma de git en el Mac: para cargar la clave en el agente, el paso dice ahora `ssh-add --apple-use-keychain ~/.ssh/<clave>`, que guarda la contraseña en el llavero. Antes decía `ssh-add --apple-load-keychain`, que no carga nada si la contraseña no está ya en el llavero.
+
 ## 2.14.0 (2026-12-15)
 
 Mac, Linux y Windows.

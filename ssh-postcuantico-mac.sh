@@ -1,5 +1,5 @@
 #!/bin/zsh
-# ssh-postcuantico-mac.sh, versión 2.14.0 (15 de diciembre de 2026)
+# ssh-postcuantico-mac.sh, versión 2.15.0 (15 de diciembre de 2026)
 #
 # QUÉ HACE
 #   Revisa cómo protege tu Mac las conexiones SSH: las que usan, por ejemplo, git
@@ -84,7 +84,8 @@
 #      Al final, si tu configuración obliga a algoritmos antiguos (firma RSA con
 #      SHA-1 o solo intercambios antiguos), en general o en un bloque Host. GitHub
 #      los rechaza desde el 13 de enero de 2027.
-#      Después, otros ajustes de seguridad: que ssh compruebe la clave del
+#      Después, otros ajustes de seguridad: bloques Host cuya línea
+#      KexAlgorithms deja fuera los post-cuánticos, que ssh compruebe la clave del
 #      servidor, que no reenvíe el agente ni X11 a todos los servidores, los
 #      permisos de ~/.ssh, las claves privadas sin contraseña o con el formato
 #      antiguo, y si este Mac acepta conexiones SSH (Sesión remota). Nunca muestra
@@ -157,7 +158,7 @@
 #   https://github.com/luisgranana/ssh-postcuantico-mac
 
 # ==== ENGLISH HELP ====
-# ssh-postcuantico-mac.sh, version 2.14.0 (15 December 2026)
+# ssh-postcuantico-mac.sh, version 2.15.0 (15 December 2026)
 #
 # WHAT IT DOES
 #   Checks how your Mac protects SSH connections: those used, for example, by git
@@ -246,7 +247,8 @@
 #      At the end, if your configuration forces old algorithms (RSA signing with
 #      SHA-1 or only old key exchanges), in general or in a Host block. GitHub
 #      rejects them from 13 January 2027.
-#      Then, other security settings: that ssh checks the server key, that it
+#      Then, other security settings: Host blocks whose KexAlgorithms line
+#      leaves out post-quantum methods, that ssh checks the server key, that it
 #      does not forward the agent or X11 to all servers, the permissions of
 #      ~/.ssh, the private keys without a passphrase or in the old format, and
 #      if this Mac accepts SSH connections (Remote Login). It never shows or saves
@@ -334,7 +336,7 @@ emulate zsh
 setopt no_unset pipe_fail
 
 readonly SCRIPT=${0:A}
-readonly VERSION='2.14.0'
+readonly VERSION='2.15.0'
 readonly FECHA_VERSION='2026-12-15'   # fecha de publicación de esta versión (AAAA-MM-DD)
 fecha_version() {   # fecha de la versión: 14/12/2026 en español, 2026-12-14 en inglés
   if [[ $IDIOMA == en ]]; then print -r -- $FECHA_VERSION
@@ -1355,12 +1357,24 @@ paso_firma_git() {
       fi
       blob=$(awk '{print $2; exit}' "$pub" 2>/dev/null)
       asf=$(git config --get gpg.ssh.allowedSignersFile 2>/dev/null)
+      # allowed_signers: la lista con la que git comprueba las firmas en este Mac. El paso
+      # añade la clave pública (tipo y clave, sin el comentario) con tu user.email.
+      local asf_ver='~/.ssh/allowed_signers' falta_as=0 pub_ver="~${pub#$CASA}"
       if [[ -z $asf ]]; then
         d2 "  Opcional: para comprobar tus firmas en este Mac, git necesita el fichero allowed_signers." "  Optional: to check your signatures on this Mac, git needs the allowed_signers file."
+        falta_as=2
       else
         [[ $asf == \~/* ]] && asf="$CASA/${asf#\~/}"
-        if [[ ! -r $asf ]]; then d2 "  El fichero allowed_signers no existe: git no puede comprobar tus firmas." "  The allowed_signers file does not exist: git cannot check your signatures."
-        elif [[ -n $blob ]] && ! grep -qF -e "$blob" -- "$asf"; then d2 "  La clave no está en allowed_signers: git no puede comprobar tus firmas." "  The key is not in allowed_signers: git cannot check your signatures."; fi
+        [[ $asf == $CASA/* ]] && asf_ver="~${asf#$CASA}" || asf_ver=$asf
+        if [[ ! -r $asf ]]; then d2 "  El fichero allowed_signers no existe: git no puede comprobar tus firmas." "  The allowed_signers file does not exist: git cannot check your signatures."; falta_as=1
+        elif [[ -n $blob ]] && ! grep -qF -e "$blob" -- "$asf"; then d2 "  La clave no está en allowed_signers: git no puede comprobar tus firmas." "  The key is not in allowed_signers: git cannot check your signatures."; falta_as=1; fi
+      fi
+      if (( falta_as )) && [[ $pub == $CASA/* ]]; then
+        local paso_as
+        paso_as="$(L 'Firma de git: para que git compruebe tus firmas en este Mac (git log --show-signature), añade tu clave de firma a allowed_signers:' 'git signing: for git to check your signatures on this Mac (git log --show-signature), add your signing key to allowed_signers:')"
+        paso_as+=$'\n'"> correo=\$(git config --get user.email)"$'\n'"> clave=\$(cut -d' ' -f1,2 $pub_ver)"$'\n'"> echo \"\$correo namespaces=\\\"git\\\" \$clave\" >> $asf_ver"
+        (( falta_as == 2 )) && paso_as+=$'\n'"> git config --global gpg.ssh.allowedSignersFile $asf_ver"
+        PASOS_CLAVES+=("$paso_as")
       fi
       # ssh-keygen -Y sign no lee ~/.ssh/config: si la clave tiene contraseña y no está en
       # el agente, la firma la pide o se queda parada sin Terminal.
@@ -1369,7 +1383,7 @@ paso_firma_git() {
         agente=$(ssh-add -L 2>/dev/null); rc_ag=$?
         if (( rc_ag <= 1 )) && [[ $agente != *"$blob"* ]]; then   # 0: hay claves; 1: agente sin claves; 2: sin agente
           d2 "  La clave no está cargada: git puede pararse al firmar desde apps sin Terminal." "  The key is not loaded: git can stop when it signs from apps without Terminal."
-          PASOS_CLAVES+=("$(L 'Carga tus claves para que git pueda firmar desde cualquier app:' 'Load your keys so that git can sign from any app:')"$'\n'"> ssh-add --apple-load-keychain")
+          PASOS_CLAVES+=("$(L 'Firma de git: carga la clave en el agente y guarda su contraseña en el llavero (te la pide una vez). Así git puede firmar desde cualquier app:' 'git signing: load the key into the agent and keep its passphrase in the keychain (it asks for it once). Then git can sign from any app:')"$'\n'"> ssh-add --apple-use-keychain ~${${pub%.pub}#$CASA}")
         fi
       fi
       ;;
@@ -1433,7 +1447,7 @@ revisar_antiguos() {
   d2 "  GitHub los rechaza desde el 13 de enero de 2027. Una lista sin \"+\" sustituye la de OpenSSH." \
      "  GitHub rejects them from 13 January 2027. A list without \"+\" replaces the OpenSSH list."
   NOTA_ANTIGUOS="$(L 'Algoritmos antiguos' 'Old algorithms'): ${C_FAIL}$(L 'tu configuración los obliga' 'your configuration forces them')${C_FIN} ($(L 'paso 4' 'step 4'))."
-  PASOS_CLAVES=("$(L 'Quita la línea que limita los algoritmos, o pon "+" delante de su lista para añadir en vez de sustituir. Para encontrarla:' 'Remove the line that limits the algorithms, or put "+" before its list to add instead of replace. To find it:')"$'\n'"> grep -niE 'ssh-rsa|group-exchange|group1-|group14-sha1' ~/.ssh/config"$'\n'"$(L 'Si no sale nada, está en /etc/ssh/ssh_config o en /etc/ssh/ssh_config.d (pide ayuda al administrador del Mac).' 'If nothing comes out, it is in /etc/ssh/ssh_config or in /etc/ssh/ssh_config.d (ask the administrator of the Mac for help).')" $PASOS_CLAVES)
+  PASOS_CLAVES=("$(L 'Algoritmos antiguos: quita la línea que los obliga, o pon "+" delante de su lista para añadir en vez de sustituir. Para encontrarla:' 'Old algorithms: remove the line that forces them, or put "+" before its list to add instead of replace. To find it:')"$'\n'"> grep -niE 'ssh-rsa|group-exchange|group1-|group14-sha1' ~/.ssh/config"$'\n'"$(L 'Si no sale nada, está en /etc/ssh/ssh_config o en /etc/ssh/ssh_config.d (pide ayuda al administrador del Mac).' 'If nothing comes out, it is in /etc/ssh/ssh_config or in /etc/ssh/ssh_config.d (ask the administrator of the Mac for help).')" $PASOS_CLAVES)
   return 0
 }
 
@@ -1471,9 +1485,17 @@ claves_privadas() {
 
 revisar_ajustes() {
   local x h dest g v fallo=0 aviso=0
-  local -a destinos=() shk_g=() shk_h=() fwd_g=() fwd_h=() pasos=()
+  local -a destinos=() shk_g=() shk_h=() fwd_g=() fwd_h=() pasos=() sinpq=() sug=() temas=()
   local -A visto=()
   local gen=$(L 'Configuración general' 'General configuration')
+  # El mejor post-cuántico que admiten todos los ssh del equipo, para los bloques Host que
+  # lo dejan fuera.
+  local pq1='' a bin
+  local -a adm
+  for a in $ORDEN_PQ; do
+    for bin in $CLIENTES; do adm=(${(f)"$(pq_admitidos "$bin")"}); (( ${adm[(Ie)$a]} )) || continue 2; done
+    pq1=$a; break
+  done
   destinos=("$gen"$'\t'"ssh-postcuantico.invalid")
   for x in ${(f)"$(hosts_config)"}; do destinos+=("$x"); done
   for x in $destinos; do
@@ -1485,19 +1507,35 @@ revisar_ajustes() {
     if [[ $v == (no|false|off) ]] || print -r -- "$g" | awk 'tolower($1)=="userknownhostsfile"{for(i=2;i<=NF;i++) if($i=="/dev/null") f=1} END{exit !f}'; then
       if [[ $h == $gen ]]; then shk_g+=($h); else shk_h+=($h); fi
     fi
+    if [[ $h != $gen && -n $pq1 ]]; then
+      v=$(print -r -- "$g" | awk 'tolower($1)=="kexalgorithms"{print $2; exit}')
+      if [[ -n $v && ,$v, != *,(mlkem|sntrup)* ]]; then sinpq+=("$h"); sug+=("KexAlgorithms $pq1,$v"); fi
+    fi
     v=$(print -r -- "$g" | awk 'tolower($1)=="forwardagent"{a=tolower($2)} tolower($1)=="forwardx11"{x=tolower($2)} END{s=""; if(a!="" && a!="no") s="agente"; if(x=="yes") s=s (s?",":"") "x11"; print s}')
     if [[ -n $v ]]; then
       if [[ $h == $gen ]]; then fwd_g+=("$v"); else fwd_h+=("$h"); fi
     fi
   done
 
+  # Bloques Host cuya línea KexAlgorithms deja fuera los post-cuánticos
+  if (( ${#sinpq} )); then
+    temas+=("$(L 'bloques Host sin post-cuántico' 'Host blocks without post-quantum')"); aviso=1
+    est WARN "$(L "Sin intercambio post-cuántico en ${(j:, :)sinpq}: su línea KexAlgorithms lo deja fuera, aunque el servidor lo admita." "No post-quantum key exchange on ${(j:, :)sinpq}: its KexAlgorithms line leaves it out, even if the server supports it.")"
+    local paso_pq i
+    paso_pq="$(L 'Bloques Host sin post-cuántico: en ~/.ssh/config, cambia su línea KexAlgorithms por esta, con un método post-cuántico delante. Si el servidor no lo admite, ssh usa el siguiente de la lista:' 'Host blocks without post-quantum: in ~/.ssh/config, change their KexAlgorithms line to this one, with a post-quantum method first. If the server does not support it, ssh uses the next one in the list:')"
+    for (( i = 1; i <= ${#sinpq}; i++ )); do paso_pq+=$'\n'"${sinpq[i]}:"$'\n'">   ${sug[i]}"; done
+    pasos+=("$paso_pq")
+  else
+    est OK "$(L 'Bloques Host: ninguno deja fuera el intercambio post-cuántico.' 'Host blocks: none leaves out the post-quantum key exchange.')"
+  fi
+
   # Comprobación de la clave del servidor
   if (( ${#shk_g} )); then
-    fallo=1
+    temas+=("$(L 'clave del servidor' 'server key')"); fallo=1
     est FAIL "$(L 'Clave del servidor: no se comprueba en ninguna conexión (StrictHostKeyChecking no o UserKnownHostsFile /dev/null). Un intermediario se puede hacer pasar por el servidor.' 'Server key: it is not checked on any connection (StrictHostKeyChecking no or UserKnownHostsFile /dev/null). A man in the middle can pretend to be the server.')"
     pasos+=("$(L 'Clave del servidor: quita "StrictHostKeyChecking no" y "UserKnownHostsFile /dev/null" de la parte general de ~/.ssh/config. Para encontrarlas:' 'Server key: remove "StrictHostKeyChecking no" and "UserKnownHostsFile /dev/null" from the general part of ~/.ssh/config. To find them:')"$'\n'"> grep -niE 'stricthostkeychecking|userknownhostsfile' ~/.ssh/config")
   elif (( ${#shk_h} )); then
-    aviso=1
+    temas+=("$(L 'clave del servidor' 'server key')"); aviso=1
     est WARN "$(L "Clave del servidor: no se comprueba en ${(j:, :)shk_h}. Hazlo solo con equipos de pruebas que cambian de clave." "Server key: it is not checked on ${(j:, :)shk_h}. Do it only with test machines that change their key.")"
   else
     est OK "$(L 'Clave del servidor: se comprueba en todas las conexiones.' 'Server key: it is checked on all connections.')"
@@ -1505,11 +1543,11 @@ revisar_ajustes() {
 
   # Reenvío del agente y de X11
   if (( ${#fwd_g} )); then
-    fallo=1
+    temas+=("$(L 'reenvío' 'forwarding')"); fallo=1
     est FAIL "$(L 'Reenvío: el agente o X11 van a todos los servidores (ForwardAgent o ForwardX11). Un servidor comprometido podría usar tus claves o tu pantalla.' 'Forwarding: the agent or X11 go to all servers (ForwardAgent or ForwardX11). A compromised server could use your keys or your screen.')"
     pasos+=("$(L 'Reenvío: quita ForwardAgent y ForwardX11 de la parte general de ~/.ssh/config. Si un servidor lo necesita, ponlo solo en su bloque Host. Para saltar a otro servidor, mejor ProxyJump. Para encontrarlas:' 'Forwarding: remove ForwardAgent and ForwardX11 from the general part of ~/.ssh/config. If a server needs it, put it only in its Host block. To jump to another server, ProxyJump is better. To find them:')"$'\n'"> grep -niE 'forwardagent|forwardx11' ~/.ssh/config")
   elif (( ${#fwd_h} )); then
-    aviso=1
+    temas+=("$(L 'reenvío' 'forwarding')"); aviso=1
     est WARN "$(L "Reenvío del agente o de X11 en ${(j:, :)fwd_h}. Úsalo solo con servidores en los que confías; para saltar a otro servidor, mejor ProxyJump." "Agent or X11 forwarding on ${(j:, :)fwd_h}. Use it only with servers that you trust; to jump to another server, ProxyJump is better.")"
   else
     est OK "$(L 'Reenvío del agente y de X11: desactivado.' 'Agent and X11 forwarding: off.')"
@@ -1533,11 +1571,11 @@ revisar_ajustes() {
     fi
   done
   if (( ${#ajenos} )); then
-    fallo=1
+    temas+=("$(L 'permisos' 'permissions')"); fallo=1
     est FAIL "$(L "Permisos: el dueño no eres tú: ${(j:, :)ajenos}. Pide ayuda al administrador del Mac." "Permissions: you are not the owner: ${(j:, :)ajenos}. Ask the administrator of the Mac for help.")"
   fi
   if (( ${#perm} )); then
-    fallo=1
+    temas+=("$(L 'permisos' 'permissions')"); fallo=1
     est FAIL "$(L 'Permisos: otros usuarios pueden leer tus claves o cambiar tu configuración. ssh puede negarse a usarlas.' 'Permissions: other users can read your keys or change your configuration. ssh can refuse to use them.')"
     local cmd_p=''
     for x in $perm; do cmd_p+=$'\n'"> $x"; done
@@ -1562,13 +1600,13 @@ revisar_ajustes() {
     elif [[ $err != *passphrase* ]]; then nocomp+=(${x:t}); fi
   done
   if (( ${#sin} + ${#viejo} )); then
-    aviso=1
+    temas+=("$(L 'contraseña de las claves' 'key passphrases')"); aviso=1
     (( ${#sin} )) && est WARN "$(L "Claves sin contraseña: ${(j:, :)sin}. Quien copie el fichero (una copia de seguridad, un robo) puede usarla." "Keys without a passphrase: ${(j:, :)sin}. Anyone who copies the file (a backup, a theft) can use it.")"
     (( ${#viejo} )) && est WARN "$(L "Claves con formato antiguo: ${(j:, :)viejo}. Su contraseña está protegida con MD5, fácil de atacar." "Keys in the old format: ${(j:, :)viejo}. Their passphrase is protected with MD5, which is easy to attack.")"
     local cmds='' k
     for k in $sin $viejo; do cmds+=$'\n'"> ssh-keygen -p -f ~/.ssh/$k"; done
-    pasos+=("$(L 'Claves: pon una contraseña (o la misma, para pasar al formato nuevo). La clave no cambia y los servidores no notan nada:' 'Keys: set a passphrase (or the same one, to move to the new format). The key does not change and the servers notice nothing:')$cmds")
-    pasos+=("$(L 'Para no escribir la contraseña cada vez, deja que la guarde el llavero de macOS. Añade estas líneas al principio de ~/.ssh/config (IgnoreUnknown evita un error en el ssh de Homebrew, que no conoce UseKeychain):' 'To not type the passphrase each time, let the macOS keychain keep it. Add these lines at the start of ~/.ssh/config (IgnoreUnknown avoids an error in the Homebrew ssh, which does not know UseKeychain):')"$'\n'"> Host *"$'\n'">   IgnoreUnknown UseKeychain"$'\n'">   UseKeychain yes"$'\n'">   AddKeysToAgent yes")
+    pasos+=("$(L 'Contraseña de las claves: pon una (o la misma, para pasar al formato nuevo). La clave no cambia y los servidores no notan nada:' 'Key passphrases: set one (or the same one, to move to the new format). The key does not change and the servers notice nothing:')$cmds")
+    pasos+=("$(L 'Contraseña de las claves: para no escribirla cada vez, deja que la guarde el llavero de macOS. Añade estas líneas al principio de ~/.ssh/config (IgnoreUnknown evita un error en el ssh de Homebrew, que no conoce UseKeychain):' 'Key passphrases: to not type them each time, let the macOS keychain keep them. Add these lines at the start of ~/.ssh/config (IgnoreUnknown avoids an error in the Homebrew ssh, which does not know UseKeychain):')"$'\n'"> Host *"$'\n'">   IgnoreUnknown UseKeychain"$'\n'">   UseKeychain yes"$'\n'">   AddKeysToAgent yes")
   elif (( ${#privs} > ${#nocomp} )); then
     est OK "$(L 'Claves privadas: tienen contraseña y el formato nuevo.' 'Private keys: they have a passphrase and the new format.')"
   fi
@@ -1582,18 +1620,34 @@ revisar_ajustes() {
   if (( abierto )); then
     aviso=1
     [[ -f $DIR_SSH/authorized_keys ]] && nak=$(grep -cvE -e '^[[:space:]]*(#|$)' -- "$DIR_SSH/authorized_keys" 2>/dev/null)
-    est WARN "$(L 'Este Mac acepta conexiones SSH (Sesión remota activada).' 'This Mac accepts SSH connections (Remote Login on).')"
+    # ¿Es la Sesión remota? launchctl lo dice sin sudo ("enabled"; en versiones antiguas,
+    # "false" = no desactivado). Si no lo confirma, no se afirma.
+    local rl
+    rl=$(launchctl print-disabled system 2>/dev/null | awk -F'=>' '/"com\.openssh\.sshd"/{gsub(/[ \t]/, "", $2); print $2; exit}')
+    if [[ $rl == (enabled|false) ]]; then
+      temas+=("$(L 'Sesión remota' 'Remote Login')")
+      est WARN "$(L 'Este Mac acepta conexiones SSH (Sesión remota activada).' 'This Mac accepts SSH connections (Remote Login on).')"
+      local mayor
+      mayor=$(sw_vers -productVersion 2>/dev/null); mayor=${mayor%%.*}
+      [[ $mayor == <-> ]] && (( mayor >= 27 )) && d2 "     En macOS 27, su servidor SSH funciona sin aislamiento (sandbox): CVE-2026-106588, gravedad baja." "     On macOS 27, its SSH server runs without isolation (sandbox): CVE-2026-106588, low severity."
+    else
+      temas+=("$(L 'servidor SSH en el puerto 22' 'SSH server on port 22')")
+      est WARN "$(L 'Hay un servidor SSH en el puerto 22 de este Mac, y no es la Sesión remota de macOS.' 'There is an SSH server on port 22 of this Mac, and it is not the macOS Remote Login.')"
+    fi
     (( nak )) && d2 "     Claves que pueden entrar con tu usuario: $nak (~/.ssh/authorized_keys)." "     Keys that can log in as your user: $nak (~/.ssh/authorized_keys)."
-    pasos+=("$(L 'Si no necesitas entrar en este Mac desde otro equipo, desactiva Sesión remota: Ajustes del Sistema > General > Compartir > Sesión remota. Si la necesitas, revisa que conoces todas las claves de ~/.ssh/authorized_keys y mantén macOS al día.' 'If you do not need to log in to this Mac from another computer, turn off Remote Login: System Settings > General > Sharing > Remote Login. If you need it, check that you know all the keys in ~/.ssh/authorized_keys and keep macOS up to date.')")
+    if [[ $rl == (enabled|false) ]]; then
+      pasos+=("$(L 'Sesión remota: si no necesitas entrar en este Mac desde otro equipo, desactívala en Ajustes del Sistema > General > Compartir. Si la necesitas, revisa que conoces todas las claves de ~/.ssh/authorized_keys y mantén macOS al día.' 'Remote Login: if you do not need to log in to this Mac from another computer, turn it off in System Settings > General > Sharing. If you need it, check that you know all the keys in ~/.ssh/authorized_keys and keep macOS up to date.')")
+    else
+      pasos+=("$(L 'Puerto 22: mira qué programa lo usa (una máquina virtual o un contenedor, por ejemplo). Si no lo necesitas, ciérralo o quítale ese puerto:' 'Port 22: see which program uses it (a virtual machine or a container, for example). If you do not need it, close it or remove that port from it:')"$'\n'"> lsof -nP -iTCP:22 -sTCP:LISTEN")
+    fi
   else
     est OK "$(L 'Este Mac no acepta conexiones SSH (Sesión remota desactivada).' 'This Mac does not accept SSH connections (Remote Login off).')"
   fi
 
-  if (( fallo )); then
-    NOTA_AJUSTES="$(L 'Ajustes de seguridad' 'Security settings'): ${C_FAIL}$(L 'hay que corregirlos' 'they must be corrected')${C_FIN} ($(L 'paso 4' 'step 4'))."
-  elif (( aviso )); then
-    NOTA_AJUSTES="$(L 'Ajustes de seguridad' 'Security settings'): ${C_WARN}$(L 'se pueden mejorar' 'they can be improved')${C_FIN} ($(L 'paso 4' 'step 4'))."
-  fi
+  # Resultado: qué hay que revisar, por su nombre (los pasos empiezan por el mismo nombre).
+  local col=$C_WARN
+  (( fallo )) && col=$C_FAIL
+  (( ${#temas} )) && NOTA_AJUSTES="$(L 'Ajustes de seguridad' 'Security settings') ($(L 'paso 4' 'step 4')): ${col}${(j:, :)${(@u)temas}}${C_FIN}."
   PASOS_CLAVES+=($pasos)
   return 0
 }
