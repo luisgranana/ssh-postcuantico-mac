@@ -1,5 +1,12 @@
 # Cambios
 
+## 2.16.0 (2026-12-15)
+
+Mac, Linux y Windows.
+
+- El Resultado dice siempre si el equipo acepta conexiones SSH, esté activado o no: en el Mac, "Sesión remota: activada" o "desactivada"; en Linux y Windows, "Servidor SSH en este equipo: sí" o "no". Así el informe deja constancia de cómo estaba.
+- Mac: la Sesión remota se comprueba también con `launchctl` (sin `sudo`), aunque el puerto 22 esté cerrado. Si está activada en el sistema pero no responde, el script lo dice.
+
 ## 2.15.0 (2026-12-15)
 
 Mac y Linux. Windows: sin cambios (solo el número de versión).

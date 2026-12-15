@@ -1,5 +1,5 @@
 #!/bin/zsh
-# ssh-postcuantico-mac.sh, versión 2.15.0 (15 de diciembre de 2026)
+# ssh-postcuantico-mac.sh, versión 2.16.0 (15 de diciembre de 2026)
 #
 # QUÉ HACE
 #   Revisa cómo protege tu Mac las conexiones SSH: las que usan, por ejemplo, git
@@ -158,7 +158,7 @@
 #   https://github.com/luisgranana/ssh-postcuantico-mac
 
 # ==== ENGLISH HELP ====
-# ssh-postcuantico-mac.sh, version 2.15.0 (15 December 2026)
+# ssh-postcuantico-mac.sh, version 2.16.0 (15 December 2026)
 #
 # WHAT IT DOES
 #   Checks how your Mac protects SSH connections: those used, for example, by git
@@ -336,7 +336,7 @@ emulate zsh
 setopt no_unset pipe_fail
 
 readonly SCRIPT=${0:A}
-readonly VERSION='2.15.0'
+readonly VERSION='2.16.0'
 readonly FECHA_VERSION='2026-12-15'   # fecha de publicación de esta versión (AAAA-MM-DD)
 fecha_version() {   # fecha de la versión: 14/12/2026 en español, 2026-12-14 en inglés
   if [[ $IDIOMA == en ]]; then print -r -- $FECHA_VERSION
@@ -407,6 +407,7 @@ typeset -g NOTA_FIRMA=''      # aviso de la clave de firma de git, si hay
 typeset -g NOTA_CIFRADO=''     # aviso del cifrado, si se puede mejorar
 typeset -g NOTA_ANTIGUOS=''    # aviso de algoritmos antiguos obligados, si hay
 typeset -g NOTA_AJUSTES=''     # aviso de otros ajustes de seguridad (paso 4), si hay
+typeset -g NOTA_SERVIDOR=''    # Sesión remota: activada o no (paso 4); siempre que se comprueba
 typeset -ga PASOS_CLAVES=()   # pasos sobre claves (después del siguiente paso principal)
 typeset -g PASO_RETIRAR=''     # paso para retirar claves antiguas: siempre el último
 typeset -g PASOS_TITULO=''     # frase tras "Después:" o "Siguiente paso:" en esos pasos
@@ -502,6 +503,7 @@ resultado() {
   [[ -n $NOTA_FIRMA ]] && di "$NOTA_FIRMA"
   [[ -n $NOTA_ANTIGUOS ]] && di "$NOTA_ANTIGUOS"
   [[ -n $NOTA_AJUSTES ]] && di "$NOTA_AJUSTES"
+  [[ -n $NOTA_SERVIDOR ]] && di "$NOTA_SERVIDOR"
   di "$(L 'Cambios en el Mac' 'Changes on the Mac'): ${QUE_CAMBIO:-$(L ninguno. none.)}"
   local l
   for l in ${(f)SIGUIENTE}; do di "$l"; done
@@ -1613,25 +1615,25 @@ revisar_ajustes() {
   (( ${#nocomp} )) && d2 "     Sin comprobar (ssh-keygen no las puede abrir): ${(j:, :)nocomp}." "     Not checked (ssh-keygen cannot open them): ${(j:, :)nocomp}." 
 
   # ¿Este Mac acepta conexiones SSH? Sin sudo: se intenta abrir el puerto 22 local.
-  local abierto=0 nak=0
+  # Siempre deja constancia en el Resultado (NOTA_SERVIDOR), esté activada o no.
+  local abierto=0 nak=0 rl
   if zmodload zsh/net/tcp 2>/dev/null && ztcp 127.0.0.1 22 2>/dev/null; then
     abierto=1; ztcp -c $REPLY 2>/dev/null
   fi
+  # ¿Sesión remota? launchctl lo dice sin sudo: "enabled" o "disabled" (en versiones
+  # antiguas, "false" = no desactivada, "true" = desactivada). Si no lo dice, no se afirma.
+  rl=$(launchctl print-disabled system 2>/dev/null | awk -F'=>' '/"com\.openssh\.sshd"/{gsub(/[ \t]/, "", $2); print $2; exit}')
   if (( abierto )); then
     aviso=1
     [[ -f $DIR_SSH/authorized_keys ]] && nak=$(grep -cvE -e '^[[:space:]]*(#|$)' -- "$DIR_SSH/authorized_keys" 2>/dev/null)
-    # ¿Es la Sesión remota? launchctl lo dice sin sudo ("enabled"; en versiones antiguas,
-    # "false" = no desactivado). Si no lo confirma, no se afirma.
-    local rl
-    rl=$(launchctl print-disabled system 2>/dev/null | awk -F'=>' '/"com\.openssh\.sshd"/{gsub(/[ \t]/, "", $2); print $2; exit}')
     if [[ $rl == (enabled|false) ]]; then
-      temas+=("$(L 'Sesión remota' 'Remote Login')")
+      NOTA_SERVIDOR="$(L 'Sesión remota' 'Remote Login'): ${C_WARN}$(L activada on)${C_FIN} ($(L 'paso 4' 'step 4'))."
       est WARN "$(L 'Este Mac acepta conexiones SSH (Sesión remota activada).' 'This Mac accepts SSH connections (Remote Login on).')"
       local mayor
       mayor=$(sw_vers -productVersion 2>/dev/null); mayor=${mayor%%.*}
       [[ $mayor == <-> ]] && (( mayor >= 27 )) && d2 "     En macOS 27, su servidor SSH funciona sin aislamiento (sandbox): CVE-2026-106588, gravedad baja." "     On macOS 27, its SSH server runs without isolation (sandbox): CVE-2026-106588, low severity."
     else
-      temas+=("$(L 'servidor SSH en el puerto 22' 'SSH server on port 22')")
+      NOTA_SERVIDOR="$(L 'Servidor SSH en este Mac' 'SSH server on this Mac'): ${C_WARN}$(L 'en el puerto 22, no es la Sesión remota' 'on port 22, not Remote Login')${C_FIN} ($(L 'paso 4' 'step 4'))."
       est WARN "$(L 'Hay un servidor SSH en el puerto 22 de este Mac, y no es la Sesión remota de macOS.' 'There is an SSH server on port 22 of this Mac, and it is not the macOS Remote Login.')"
     fi
     (( nak )) && d2 "     Claves que pueden entrar con tu usuario: $nak (~/.ssh/authorized_keys)." "     Keys that can log in as your user: $nak (~/.ssh/authorized_keys)."
@@ -1640,8 +1642,18 @@ revisar_ajustes() {
     else
       pasos+=("$(L 'Puerto 22: mira qué programa lo usa (una máquina virtual o un contenedor, por ejemplo). Si no lo necesitas, ciérralo o quítale ese puerto:' 'Port 22: see which program uses it (a virtual machine or a container, for example). If you do not need it, close it or remove that port from it:')"$'\n'"> lsof -nP -iTCP:22 -sTCP:LISTEN")
     fi
+  elif [[ $rl == (enabled|false) ]]; then
+    aviso=1
+    NOTA_SERVIDOR="$(L 'Sesión remota' 'Remote Login'): ${C_WARN}$(L 'activada, pero no responde' 'on, but it does not answer')${C_FIN} ($(L 'paso 4' 'step 4'))."
+    est WARN "$(L 'Sesión remota: activada en el sistema, pero no responde en el puerto 22. Si no la necesitas, desactívala.' 'Remote Login: on in the system, but it does not answer on port 22. If you do not need it, turn it off.')"
+    pasos+=("$(L 'Sesión remota: si no necesitas entrar en este Mac desde otro equipo, desactívala en Ajustes del Sistema > General > Compartir.' 'Remote Login: if you do not need to log in to this Mac from another computer, turn it off in System Settings > General > Sharing.')")
   else
-    est OK "$(L 'Este Mac no acepta conexiones SSH (Sesión remota desactivada).' 'This Mac does not accept SSH connections (Remote Login off).')"
+    NOTA_SERVIDOR="$(L 'Sesión remota' 'Remote Login'): ${C_OK}$(L desactivada off)${C_FIN}."
+    if [[ $rl == (disabled|true) ]]; then
+      est OK "$(L 'Este Mac no acepta conexiones SSH (Sesión remota desactivada).' 'This Mac does not accept SSH connections (Remote Login off).')"
+    else
+      est OK "$(L 'Este Mac no acepta conexiones SSH (puerto 22 cerrado).' 'This Mac does not accept SSH connections (port 22 closed).')"
+    fi
   fi
 
   # Resultado: qué hay que revisar, por su nombre (los pasos empiezan por el mismo nombre).
