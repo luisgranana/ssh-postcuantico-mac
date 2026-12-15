@@ -1,5 +1,5 @@
 #!/bin/zsh
-# ssh-postcuantico-mac.sh, versión 2.12.1 (14 de diciembre de 2026)
+# ssh-postcuantico-mac.sh, versión 2.14.0 (15 de diciembre de 2026)
 #
 # QUÉ HACE
 #   Revisa cómo protege tu Mac las conexiones SSH: las que usan, por ejemplo, git
@@ -84,6 +84,11 @@
 #      Al final, si tu configuración obliga a algoritmos antiguos (firma RSA con
 #      SHA-1 o solo intercambios antiguos), en general o en un bloque Host. GitHub
 #      los rechaza desde el 13 de enero de 2027.
+#      Después, otros ajustes de seguridad: que ssh compruebe la clave del
+#      servidor, que no reenvíe el agente ni X11 a todos los servidores, los
+#      permisos de ~/.ssh, las claves privadas sin contraseña o con el formato
+#      antiguo, y si este Mac acepta conexiones SSH (Sesión remota). Nunca muestra
+#      ni guarda el contenido de una clave privada.
 #   5. Historial (solo con --comprobar): cada cambio que este script hizo con tu
 #      permiso (aplicar o deshacer la mejora), con el primer método antes y
 #      después, y la copia que guardó. Si después cambiaste ~/.ssh/config a mano
@@ -108,13 +113,16 @@
 #   ejecuta --deshacer y después el modo guiado para moverla.
 #
 # CLAVES SSH
-#   Una clave post-cuántica (ssh-keygen -t mldsa44-ed25519) necesita OpenSSH 10.6
-#   en tu Mac y en el servidor. Las claves creadas con versiones anteriores (de
-#   tipo ssh-mldsa44-ed25519@openssh.com) hay que crearlas otra vez con la 10.6.
-#   Mientras el servidor no la acepte, una clave ECDSA P-384
-#   (ssh-keygen -t ecdsa -b 384) o RSA de 3072 bits o más sirve como solución
-#   temporal. --claves te dice qué tipo acepta cada servidor de tu ~/.ssh/config.
-#   No borres la clave antigua hasta que la nueva funcione.
+#   Clave post-cuántica: la mejor es ML-DSA-87 con P-384
+#   (ssh-keygen -t mldsa87-p384), la que piden la NSA (CNSA 2.0) y ENISA.
+#   OpenSSH la añadió en diciembre de 2026 y llega en una versión posterior a la
+#   10.6. Mientras tanto, ML-DSA-44 con Ed25519 (ssh-keygen -t mldsa44-ed25519)
+#   necesita OpenSSH 10.6 en tu Mac y en el servidor. Las claves creadas con
+#   versiones anteriores (de tipo ssh-mldsa44-ed25519@openssh.com) hay que
+#   crearlas otra vez con la 10.6. Mientras el servidor no la acepte, una clave
+#   ECDSA P-384 (ssh-keygen -t ecdsa -b 384) o RSA de 3072 bits o más sirve como
+#   solución temporal. --claves te dice qué tipo acepta cada servidor de tu
+#   ~/.ssh/config. No borres la clave antigua hasta que la nueva funcione.
 #
 # LISTA CERRADA DE MÉTODOS (FIPS)
 #   Algunos Mac de empresa usan una lista cerrada de métodos, por ejemplo para
@@ -128,7 +136,9 @@
 #   - Solo cambia tu ~/.ssh/config. Antes guarda una copia en ~/.ssh. También
 #     escribe el informe (ver "Informe").
 #   - No toca tus claves, la lista de servidores conocidos ni los ficheros del
-#     sistema. De tus claves solo lee la parte pública (*.pub).
+#     sistema. De tus claves públicas (*.pub) lee el tipo. De las privadas,
+#     ssh-keygen solo comprueba si tienen contraseña, y el script lee su
+#     primera línea (el formato). Nunca muestra ni guarda su contenido.
 #   - No necesita la contraseña de administrador. No funciona con sudo.
 #   - La salida no muestra tu usuario, direcciones IP ni rutas personales. Sí
 #     muestra el nombre de los ficheros de tus claves públicas. Lo que escribes en
@@ -147,7 +157,7 @@
 #   https://github.com/luisgranana/ssh-postcuantico-mac
 
 # ==== ENGLISH HELP ====
-# ssh-postcuantico-mac.sh, version 2.12.1 (14 December 2026)
+# ssh-postcuantico-mac.sh, version 2.14.0 (15 December 2026)
 #
 # WHAT IT DOES
 #   Checks how your Mac protects SSH connections: those used, for example, by git
@@ -236,6 +246,11 @@
 #      At the end, if your configuration forces old algorithms (RSA signing with
 #      SHA-1 or only old key exchanges), in general or in a Host block. GitHub
 #      rejects them from 13 January 2027.
+#      Then, other security settings: that ssh checks the server key, that it
+#      does not forward the agent or X11 to all servers, the permissions of
+#      ~/.ssh, the private keys without a passphrase or in the old format, and
+#      if this Mac accepts SSH connections (Remote Login). It never shows or saves
+#      the content of a private key.
 #   5. History (only with --check): each change that this script made with your
 #      permission (apply or undo the improvement), with the first method before
 #      and after, and the copy that it saved. If you then changed ~/.ssh/config
@@ -260,13 +275,16 @@
 #   to move it.
 #
 # SSH KEYS
-#   A post-quantum key (ssh-keygen -t mldsa44-ed25519) needs OpenSSH 10.6 on your
-#   Mac and on the server. Keys made with earlier versions (type
-#   ssh-mldsa44-ed25519@openssh.com) must be created again with 10.6. Until the
-#   server accepts it, an ECDSA P-384 key (ssh-keygen -t ecdsa -b 384) or an RSA
-#   key of 3072 bits or more works as a temporary solution. --keys tells you which
-#   type each server of your ~/.ssh/config accepts. Do not delete the old key
-#   until the new one works.
+#   Post-quantum key: the best one is ML-DSA-87 with P-384
+#   (ssh-keygen -t mldsa87-p384), the one that the NSA (CNSA 2.0) and ENISA ask
+#   for. OpenSSH added it in December 2026 and it comes in a version after 10.6.
+#   Until then, ML-DSA-44 with Ed25519 (ssh-keygen -t mldsa44-ed25519) needs
+#   OpenSSH 10.6 on your Mac and on the server. Keys made with earlier versions
+#   (type ssh-mldsa44-ed25519@openssh.com) must be created again with 10.6.
+#   Until the server accepts it, an ECDSA P-384 key (ssh-keygen -t ecdsa -b 384)
+#   or an RSA key of 3072 bits or more works as a temporary solution. --keys
+#   tells you which type each server of your ~/.ssh/config accepts. Do not
+#   delete the old key until the new one works.
 #
 # CLOSED LIST OF METHODS (FIPS)
 #   Some company Macs use a closed list of methods, for example to comply with
@@ -279,8 +297,10 @@
 #     --servers, --keys and --updates, never.
 #   - It only changes your ~/.ssh/config. It saves a copy in ~/.ssh first. It
 #     also writes the report (see "Report").
-#   - It does not touch your keys, the list of known hosts or system files. It
-#     only reads the public part of your keys (*.pub).
+#   - It does not touch your keys, the list of known hosts or system files. Of
+#     your public keys (*.pub), it reads the type. Of the private keys,
+#     ssh-keygen only checks if they have a passphrase, and the script reads
+#     their first line (the format). It never shows or saves their content.
 #   - It does not need the administrator password. It does not work with sudo.
 #   - The output does not show your user name, IP addresses or personal paths. It
 #     does show the file names of your public keys. What you type in --servers
@@ -314,8 +334,8 @@ emulate zsh
 setopt no_unset pipe_fail
 
 readonly SCRIPT=${0:A}
-readonly VERSION='2.12.1'
-readonly FECHA_VERSION='2026-12-14'   # fecha de publicación de esta versión (AAAA-MM-DD)
+readonly VERSION='2.14.0'
+readonly FECHA_VERSION='2026-12-15'   # fecha de publicación de esta versión (AAAA-MM-DD)
 fecha_version() {   # fecha de la versión: 14/12/2026 en español, 2026-12-14 en inglés
   if [[ $IDIOMA == en ]]; then print -r -- $FECHA_VERSION
   else print -r -- "${FECHA_VERSION[9,10]}/${FECHA_VERSION[6,7]}/${FECHA_VERSION[1,4]}"; fi
@@ -384,6 +404,7 @@ typeset -g NOTA_CLAVES=''     # aviso de claves, si hay
 typeset -g NOTA_FIRMA=''      # aviso de la clave de firma de git, si hay
 typeset -g NOTA_CIFRADO=''     # aviso del cifrado, si se puede mejorar
 typeset -g NOTA_ANTIGUOS=''    # aviso de algoritmos antiguos obligados, si hay
+typeset -g NOTA_AJUSTES=''     # aviso de otros ajustes de seguridad (paso 4), si hay
 typeset -ga PASOS_CLAVES=()   # pasos sobre claves (después del siguiente paso principal)
 typeset -g PASO_RETIRAR=''     # paso para retirar claves antiguas: siempre el último
 typeset -g PASOS_TITULO=''     # frase tras "Después:" o "Siguiente paso:" en esos pasos
@@ -478,6 +499,7 @@ resultado() {
   [[ -n $NOTA_CIFRADO ]] && di "$NOTA_CIFRADO"
   [[ -n $NOTA_FIRMA ]] && di "$NOTA_FIRMA"
   [[ -n $NOTA_ANTIGUOS ]] && di "$NOTA_ANTIGUOS"
+  [[ -n $NOTA_AJUSTES ]] && di "$NOTA_AJUSTES"
   di "$(L 'Cambios en el Mac' 'Changes on the Mac'): ${QUE_CAMBIO:-$(L ninguno. none.)}"
   local l
   for l in ${(f)SIGUIENTE}; do di "$l"; done
@@ -973,7 +995,8 @@ clasificar_pub() {   # clasificar_pub fichero.pub -> CL_DESC y CL_NIVEL (revisar
       CL_DESC="RSA ${bits:-?} bits"
       if [[ $bits == <-> ]] && (( bits >= 3072 )); then CL_NIVEL=temporal; else CL_NIVEL=debil; fi ;;
     ssh-dss) CL_DESC='DSA'; CL_NIVEL=debil ;;
-    ssh-mldsa44-ed25519|ssh-mldsa87-p384) CL_DESC=$(L 'ML-DSA (post-cuántica)' 'ML-DSA (post-quantum)'); CL_NIVEL=pq ;;
+    ssh-mldsa87-p384) CL_DESC='ML-DSA-87 + P-384'; CL_NIVEL=pq ;;
+    ssh-mldsa44-ed25519) CL_DESC='ML-DSA-44 + Ed25519'; CL_NIVEL=pq ;;
     *mldsa*@openssh.com) CL_DESC='ML-DSA experimental'; CL_NIVEL=experimental ;;
     *) CL_DESC=$base; CL_NIVEL=otro ;;
   esac
@@ -1036,7 +1059,8 @@ usos_claves() {
 tipo_corto() {   # tipo de CL_DESC para la tabla (11 caracteres como máximo)
   case $CL_DESC in
     'RSA '*' bits'*) print -r -- "RSA ${${CL_DESC#RSA }%% bits*}" ;;
-    'ML-DSA ('*) print -r -- 'ML-DSA' ;;
+    'ML-DSA-87'*) print -r -- 'ML-DSA-87' ;;
+    'ML-DSA-44'*) print -r -- 'ML-DSA-44' ;;
     'ML-DSA experimental'*) print -r -- 'ML-DSA exp.' ;;
     *) print -r -- "${CL_DESC[1,11]}" ;;
   esac
@@ -1106,6 +1130,21 @@ paso_claves() {
     print
     d2 "Por defecto: ssh prueba la clave en los servidores que no tienen una clave elegida en ~/.ssh/config." \
        "Default: ssh tries the key on servers that have no key chosen in ~/.ssh/config."
+  fi
+
+  # ML-DSA-44 con Ed25519 vale, pero ML-DSA-87 con P-384 es más fuerte (NSA y ENISA). Se
+  # avisa solo si algún ssh del equipo ya la admite.
+  local con87='' kg b n44=''
+  for b in "${CLIENTES[@]}"; do "$b" -Q key 2>/dev/null | grep -qxF ssh-mldsa87-p384 && { con87=$b; break }; done
+  if [[ -n $con87 ]]; then
+    for (( i = 1; i <= ${#F}; i++ )); do [[ ${T[i]} == ML-DSA-44 ]] && n44+="${n44:+, }${N[i]}"; done
+  fi
+  if [[ -n $n44 ]]; then
+    kg="${con87:h}/ssh-keygen"
+    [[ $(command -v ssh-keygen) == $kg ]] && kg=ssh-keygen
+    print
+    est WARN "$(L "ML-DSA-44 + Ed25519 ($n44): tu ssh ya admite ML-DSA-87 + P-384, más fuerte (NSA y ENISA)." "ML-DSA-44 + Ed25519 ($n44): your ssh already supports ML-DSA-87 + P-384, which is stronger (NSA and ENISA).")"
+    PASOS_CLAVES+=("$(L "Cuando tus servidores acepten ML-DSA-87 + P-384 (--servidores lo dice), crea una clave nueva y úsala en lugar de $n44:" "When your servers accept ML-DSA-87 + P-384 (--servers tells you), create a new key and use it instead of $n44:")"$'\n'"> $kg -t mldsa87-p384 -f ~/.ssh/id_mldsa87_p384")
   fi
 
   # Clave que sustituye a las demás: una válida que ya tienes o una nueva.
@@ -1395,6 +1434,167 @@ revisar_antiguos() {
      "  GitHub rejects them from 13 January 2027. A list without \"+\" replaces the OpenSSH list."
   NOTA_ANTIGUOS="$(L 'Algoritmos antiguos' 'Old algorithms'): ${C_FAIL}$(L 'tu configuración los obliga' 'your configuration forces them')${C_FIN} ($(L 'paso 4' 'step 4'))."
   PASOS_CLAVES=("$(L 'Quita la línea que limita los algoritmos, o pon "+" delante de su lista para añadir en vez de sustituir. Para encontrarla:' 'Remove the line that limits the algorithms, or put "+" before its list to add instead of replace. To find it:')"$'\n'"> grep -niE 'ssh-rsa|group-exchange|group1-|group14-sha1' ~/.ssh/config"$'\n'"$(L 'Si no sale nada, está en /etc/ssh/ssh_config o en /etc/ssh/ssh_config.d (pide ayuda al administrador del Mac).' 'If nothing comes out, it is in /etc/ssh/ssh_config or in /etc/ssh/ssh_config.d (ask the administrator of the Mac for help).')" $PASOS_CLAVES)
+  return 0
+}
+
+# ---------- 4b. Otros ajustes de seguridad ----------
+# Solo lectura. Comprueba lo que más a menudo deja una puerta abierta:
+# - la comprobación de la clave del servidor (sin ella, un intermediario se hace pasar por él);
+# - el reenvío del agente y de X11 (un servidor comprometido podría usar tus claves);
+# - los permisos de ~/.ssh, de ~/.ssh/config y de las claves privadas;
+# - las claves privadas sin contraseña o con el formato antiguo (contraseña protegida con MD5);
+# - si este Mac acepta conexiones SSH (Sesión remota).
+# Nunca muestra ni guarda el contenido de una clave privada: ssh-keygen solo dice si se
+# puede abrir sin contraseña, y de la clave solo se lee la primera línea (el formato).
+
+modo_octal() {   # permisos de un fichero, en octal (600); vacío si no existe
+  local -a m
+  zmodload -F zsh/stat b:zstat 2>/dev/null || return 0
+  zstat -L -A m -o +mode -- "$1" 2>/dev/null || return 0
+  print -r -- ${m[1][-3,-1]}
+}
+uid_de() {
+  local -a u
+  zmodload -F zsh/stat b:zstat 2>/dev/null || return 0
+  zstat -L -A u +uid -- "$1" 2>/dev/null || return 0
+  print -r -- ${u[1]}
+}
+
+# Claves privadas de ~/.ssh: las que tienen su .pub al lado (sin certificados).
+claves_privadas() {
+  local p
+  for p in $DIR_SSH/*.pub(N); do
+    [[ $p == *-cert.pub ]] && continue
+    [[ -f ${p%.pub} && ! -L ${p%.pub} ]] && print -r -- ${p%.pub}
+  done
+}
+
+revisar_ajustes() {
+  local x h dest g v fallo=0 aviso=0
+  local -a destinos=() shk_g=() shk_h=() fwd_g=() fwd_h=() pasos=()
+  local -A visto=()
+  local gen=$(L 'Configuración general' 'General configuration')
+  destinos=("$gen"$'\t'"ssh-postcuantico.invalid")
+  for x in ${(f)"$(hosts_config)"}; do destinos+=("$x"); done
+  for x in $destinos; do
+    h=${x%%$'\t'*}; dest=${x#*$'\t'}
+    [[ -n ${visto[$h]-} ]] && continue
+    visto[$h]=1
+    g=$("${CLIENTES[1]}" -G -o ProxyJump=none -o ProxyCommand=none "$dest" 2>/dev/null) || continue
+    v=$(print -r -- "$g" | awk 'tolower($1)=="stricthostkeychecking"{print tolower($2); exit}')
+    if [[ $v == (no|false|off) ]] || print -r -- "$g" | awk 'tolower($1)=="userknownhostsfile"{for(i=2;i<=NF;i++) if($i=="/dev/null") f=1} END{exit !f}'; then
+      if [[ $h == $gen ]]; then shk_g+=($h); else shk_h+=($h); fi
+    fi
+    v=$(print -r -- "$g" | awk 'tolower($1)=="forwardagent"{a=tolower($2)} tolower($1)=="forwardx11"{x=tolower($2)} END{s=""; if(a!="" && a!="no") s="agente"; if(x=="yes") s=s (s?",":"") "x11"; print s}')
+    if [[ -n $v ]]; then
+      if [[ $h == $gen ]]; then fwd_g+=("$v"); else fwd_h+=("$h"); fi
+    fi
+  done
+
+  # Comprobación de la clave del servidor
+  if (( ${#shk_g} )); then
+    fallo=1
+    est FAIL "$(L 'Clave del servidor: no se comprueba en ninguna conexión (StrictHostKeyChecking no o UserKnownHostsFile /dev/null). Un intermediario se puede hacer pasar por el servidor.' 'Server key: it is not checked on any connection (StrictHostKeyChecking no or UserKnownHostsFile /dev/null). A man in the middle can pretend to be the server.')"
+    pasos+=("$(L 'Clave del servidor: quita "StrictHostKeyChecking no" y "UserKnownHostsFile /dev/null" de la parte general de ~/.ssh/config. Para encontrarlas:' 'Server key: remove "StrictHostKeyChecking no" and "UserKnownHostsFile /dev/null" from the general part of ~/.ssh/config. To find them:')"$'\n'"> grep -niE 'stricthostkeychecking|userknownhostsfile' ~/.ssh/config")
+  elif (( ${#shk_h} )); then
+    aviso=1
+    est WARN "$(L "Clave del servidor: no se comprueba en ${(j:, :)shk_h}. Hazlo solo con equipos de pruebas que cambian de clave." "Server key: it is not checked on ${(j:, :)shk_h}. Do it only with test machines that change their key.")"
+  else
+    est OK "$(L 'Clave del servidor: se comprueba en todas las conexiones.' 'Server key: it is checked on all connections.')"
+  fi
+
+  # Reenvío del agente y de X11
+  if (( ${#fwd_g} )); then
+    fallo=1
+    est FAIL "$(L 'Reenvío: el agente o X11 van a todos los servidores (ForwardAgent o ForwardX11). Un servidor comprometido podría usar tus claves o tu pantalla.' 'Forwarding: the agent or X11 go to all servers (ForwardAgent or ForwardX11). A compromised server could use your keys or your screen.')"
+    pasos+=("$(L 'Reenvío: quita ForwardAgent y ForwardX11 de la parte general de ~/.ssh/config. Si un servidor lo necesita, ponlo solo en su bloque Host. Para saltar a otro servidor, mejor ProxyJump. Para encontrarlas:' 'Forwarding: remove ForwardAgent and ForwardX11 from the general part of ~/.ssh/config. If a server needs it, put it only in its Host block. To jump to another server, ProxyJump is better. To find them:')"$'\n'"> grep -niE 'forwardagent|forwardx11' ~/.ssh/config")
+  elif (( ${#fwd_h} )); then
+    aviso=1
+    est WARN "$(L "Reenvío del agente o de X11 en ${(j:, :)fwd_h}. Úsalo solo con servidores en los que confías; para saltar a otro servidor, mejor ProxyJump." "Agent or X11 forwarding on ${(j:, :)fwd_h}. Use it only with servers that you trust; to jump to another server, ProxyJump is better.")"
+  else
+    est OK "$(L 'Reenvío del agente y de X11: desactivado.' 'Agent and X11 forwarding: off.')"
+  fi
+
+  # Permisos
+  local yo=$(id -u) m u
+  local -a perm=() ajenos=() privs=()
+  privs=(${(f)"$(claves_privadas)"})
+  for x in $DIR_SSH $CFG $privs; do
+    [[ -e $x ]] || continue
+    u=$(uid_de $x); m=$(modo_octal $x)
+    [[ -n $u && $u != $yo ]] && { ajenos+=("~${x#$CASA}"); continue }
+    [[ -z $m ]] && continue
+    if [[ $x == $DIR_SSH ]]; then
+      (( (8#$m & 8#022) )) && perm+=("chmod 700 ~/.ssh")
+    elif [[ $x == $CFG ]]; then
+      (( (8#$m & 8#022) )) && perm+=("chmod 600 ~/.ssh/config")
+    else
+      (( (8#$m & 8#077) )) && perm+=("chmod 600 ~/.ssh/${x:t}")
+    fi
+  done
+  if (( ${#ajenos} )); then
+    fallo=1
+    est FAIL "$(L "Permisos: el dueño no eres tú: ${(j:, :)ajenos}. Pide ayuda al administrador del Mac." "Permissions: you are not the owner: ${(j:, :)ajenos}. Ask the administrator of the Mac for help.")"
+  fi
+  if (( ${#perm} )); then
+    fallo=1
+    est FAIL "$(L 'Permisos: otros usuarios pueden leer tus claves o cambiar tu configuración. ssh puede negarse a usarlas.' 'Permissions: other users can read your keys or change your configuration. ssh can refuse to use them.')"
+    local cmd_p=''
+    for x in $perm; do cmd_p+=$'\n'"> $x"; done
+    pasos+=("$(L 'Permisos: deja ~/.ssh, ~/.ssh/config y las claves privadas solo para ti:' 'Permissions: leave ~/.ssh, ~/.ssh/config and the private keys only for you:')$cmd_p")
+  elif (( ! ${#ajenos} )); then
+    est OK "$(L 'Permisos de ~/.ssh, de ~/.ssh/config y de las claves privadas: solo para ti.' 'Permissions of ~/.ssh, ~/.ssh/config and the private keys: only for you.')"
+  fi
+
+  # Contraseña y formato de las claves privadas
+  local cab err
+  local -a sin=() viejo=() nocomp=()
+  for x in $privs; do
+    cab=$(head -n 1 -- "$x" 2>/dev/null)
+    if [[ $cab == '-----BEGIN '(RSA|DSA|EC)' PRIVATE KEY-----' ]] && grep -q -e '^Proc-Type: 4,ENCRYPTED' -- "$x" 2>/dev/null; then
+      viejo+=(${x:t}); continue
+    fi
+    # Una clave de llave física (sk-) sin contraseña sigue necesitando la llave: no se avisa.
+    [[ $(head -c 64 -- "$x.pub" 2>/dev/null) == sk-* ]] && continue
+    # Sin contraseña, ssh-keygen la abre. Con contraseña, dice "incorrect passphrase". Con
+    # otro error (permisos, un tipo que no conoce), no se sabe: no se afirma nada.
+    if err=$(SSH_ASKPASS_REQUIRE=never ssh-keygen -y -P '' -f "$x" </dev/null 2>&1 >/dev/null); then sin+=(${x:t})
+    elif [[ $err != *passphrase* ]]; then nocomp+=(${x:t}); fi
+  done
+  if (( ${#sin} + ${#viejo} )); then
+    aviso=1
+    (( ${#sin} )) && est WARN "$(L "Claves sin contraseña: ${(j:, :)sin}. Quien copie el fichero (una copia de seguridad, un robo) puede usarla." "Keys without a passphrase: ${(j:, :)sin}. Anyone who copies the file (a backup, a theft) can use it.")"
+    (( ${#viejo} )) && est WARN "$(L "Claves con formato antiguo: ${(j:, :)viejo}. Su contraseña está protegida con MD5, fácil de atacar." "Keys in the old format: ${(j:, :)viejo}. Their passphrase is protected with MD5, which is easy to attack.")"
+    local cmds='' k
+    for k in $sin $viejo; do cmds+=$'\n'"> ssh-keygen -p -f ~/.ssh/$k"; done
+    pasos+=("$(L 'Claves: pon una contraseña (o la misma, para pasar al formato nuevo). La clave no cambia y los servidores no notan nada:' 'Keys: set a passphrase (or the same one, to move to the new format). The key does not change and the servers notice nothing:')$cmds")
+    pasos+=("$(L 'Para no escribir la contraseña cada vez, deja que la guarde el llavero de macOS. Añade estas líneas al principio de ~/.ssh/config (IgnoreUnknown evita un error en el ssh de Homebrew, que no conoce UseKeychain):' 'To not type the passphrase each time, let the macOS keychain keep it. Add these lines at the start of ~/.ssh/config (IgnoreUnknown avoids an error in the Homebrew ssh, which does not know UseKeychain):')"$'\n'"> Host *"$'\n'">   IgnoreUnknown UseKeychain"$'\n'">   UseKeychain yes"$'\n'">   AddKeysToAgent yes")
+  elif (( ${#privs} > ${#nocomp} )); then
+    est OK "$(L 'Claves privadas: tienen contraseña y el formato nuevo.' 'Private keys: they have a passphrase and the new format.')"
+  fi
+  (( ${#nocomp} )) && d2 "     Sin comprobar (ssh-keygen no las puede abrir): ${(j:, :)nocomp}." "     Not checked (ssh-keygen cannot open them): ${(j:, :)nocomp}." 
+
+  # ¿Este Mac acepta conexiones SSH? Sin sudo: se intenta abrir el puerto 22 local.
+  local abierto=0 nak=0
+  if zmodload zsh/net/tcp 2>/dev/null && ztcp 127.0.0.1 22 2>/dev/null; then
+    abierto=1; ztcp -c $REPLY 2>/dev/null
+  fi
+  if (( abierto )); then
+    aviso=1
+    [[ -f $DIR_SSH/authorized_keys ]] && nak=$(grep -cvE -e '^[[:space:]]*(#|$)' -- "$DIR_SSH/authorized_keys" 2>/dev/null)
+    est WARN "$(L 'Este Mac acepta conexiones SSH (Sesión remota activada).' 'This Mac accepts SSH connections (Remote Login on).')"
+    (( nak )) && d2 "     Claves que pueden entrar con tu usuario: $nak (~/.ssh/authorized_keys)." "     Keys that can log in as your user: $nak (~/.ssh/authorized_keys)."
+    pasos+=("$(L 'Si no necesitas entrar en este Mac desde otro equipo, desactiva Sesión remota: Ajustes del Sistema > General > Compartir > Sesión remota. Si la necesitas, revisa que conoces todas las claves de ~/.ssh/authorized_keys y mantén macOS al día.' 'If you do not need to log in to this Mac from another computer, turn off Remote Login: System Settings > General > Sharing > Remote Login. If you need it, check that you know all the keys in ~/.ssh/authorized_keys and keep macOS up to date.')")
+  else
+    est OK "$(L 'Este Mac no acepta conexiones SSH (Sesión remota desactivada).' 'This Mac does not accept SSH connections (Remote Login off).')"
+  fi
+
+  if (( fallo )); then
+    NOTA_AJUSTES="$(L 'Ajustes de seguridad' 'Security settings'): ${C_FAIL}$(L 'hay que corregirlos' 'they must be corrected')${C_FIN} ($(L 'paso 4' 'step 4'))."
+  elif (( aviso )); then
+    NOTA_AJUSTES="$(L 'Ajustes de seguridad' 'Security settings'): ${C_WARN}$(L 'se pueden mejorar' 'they can be improved')${C_FIN} ($(L 'paso 4' 'step 4'))."
+  fi
+  PASOS_CLAVES+=($pasos)
   return 0
 }
 
@@ -2367,6 +2567,7 @@ paso_porque
 paso_claves
 paso_firma_git
 revisar_antiguos
+revisar_ajustes
 [[ $modo == --comprobar ]] && paso_historial
 
 # Aviso: líneas por servidor que no tienen efecto (por ejemplo, con la línea de una

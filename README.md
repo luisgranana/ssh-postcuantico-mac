@@ -37,6 +37,16 @@ El `^` pone esos métodos primero. Si tu ssh admite `mlkem1024nistp384-sha384` (
 
    Debe decir `OK` para cada fichero. Si no lo dice, no ejecutes el script.
 
+3. Comprueba que la lista de sumas es mía. `SHA256SUMS` está firmada con mi clave de firma; la comparas con la que GitHub publica en mi cuenta, no con un fichero del repositorio:
+
+   ```zsh
+   curl -fsS https://api.github.com/users/luisgranana/ssh_signing_keys \
+     | sed -n 's/.*"key": *"\([^"]*\)".*/luisgranana \1/p' > allowed_signers
+   ssh-keygen -Y verify -f allowed_signers -I luisgranana -n file -s SHA256SUMS.sig < SHA256SUMS
+   ```
+
+   Debe decir `Good "file" signature for luisgranana`. Si no lo dice, no ejecutes el script.
+
 No hace falta instalar nada más ni usar la contraseña de administrador.
 
 ## Uso
@@ -176,9 +186,9 @@ Si aplicaste una versión anterior a la 2.0, la línea del script está al princ
 
 - Sin tu permiso, el script no cambia nada. Con `--comprobar`, `--servidores`, `--claves` y `--actualizaciones`, nunca.
 - Solo cambia tu `~/.ssh/config`. Antes guarda una copia en `~/.ssh/config.bak-postcuantico-*`. También escribe el informe en `~/Library/Logs/ssh-postcuantico`, salvo con `--sin-informe`.
-- No toca tus claves, la lista de servidores conocidos ni los ficheros del sistema. De tus claves solo lee la parte pública (`*.pub`): el tipo, no el comentario.
+- No toca tus claves, la lista de servidores conocidos ni los ficheros del sistema. De tus claves públicas (`*.pub`) lee el tipo, no el comentario. De las privadas, `ssh-keygen` solo comprueba si tienen contraseña, y el script lee su primera línea (el formato). Nunca muestra ni guarda su contenido.
 - No necesita la contraseña de administrador y no funciona con `sudo`.
-- Solo `--servidores`, `--claves` y `--actualizaciones` usan la red.
+- Solo `--servidores`, `--claves` y `--actualizaciones` usan la red. Para saber si este Mac acepta conexiones SSH, el script intenta abrir el puerto 22 del propio Mac (127.0.0.1), sin salir a la red.
 - La salida no muestra tu usuario, direcciones IP ni rutas personales. Sí muestra el nombre de los ficheros de tus claves públicas. Lo que escribes en `--servidores` queda en la pantalla y en el informe.
 - Si tu Mac usa una lista cerrada de métodos (por ejemplo, la política FIPS de una empresa), el script avisa y pide que escribas `ANULAR` antes de cambiar nada. Consulta antes al administrador del Mac.
 
@@ -212,7 +222,7 @@ Las claves sirven para identificarte ante el servidor; el intercambio de claves 
 - **Retirar**: no aparece en `~/.ssh/config`. Si no la usas, el Resultado dice cómo moverla a `~/.ssh/retiradas`, sin borrarla.
 - **Revisar**: tiene un nombre estándar (`id_rsa`, `id_ed25519`…) y ssh la prueba en cualquier servidor, así que el script no puede saber si la usas.
 - **Firma de git**: ENISA pide una clave para entrar en servidores y otra para firmar. Si git firma con una clave con la que también entras en servidores, el paso 4 sale WARN y el Resultado dice cómo crear `~/.ssh/id_ecdsa_firma` (ECDSA P-384) y usarla solo para firmar. Deja la clave anterior en GitHub como "Signing Key": GitHub la usa para comprobar los commits antiguos.
-- La clave nueva es una ECDSA P-384, la solución temporal hasta que tus servidores acepten claves post-cuánticas ML-DSA (OpenSSH 10.6 en tu Mac y en el servidor). `--claves` te dice qué tipo acepta cada servidor. No borres una clave hasta que la nueva funcione.
+- La clave nueva es una ECDSA P-384, la solución temporal hasta que tus servidores acepten claves post-cuánticas ML-DSA. La mejor es ML-DSA-87 con P-384 (`ssh-keygen -t mldsa87-p384`), la que piden la NSA y ENISA: OpenSSH la añadió en diciembre de 2026 y llega en una versión posterior a la 10.6. Mientras tanto, ML-DSA-44 con Ed25519 necesita OpenSSH 10.6 en tu Mac y en el servidor. Si tienes una ML-DSA-44 y tu ssh ya admite ML-DSA-87, el paso 4 lo dice. `--claves` te dice qué tipo acepta cada servidor. No borres una clave hasta que la nueva funcione.
 
 **¿Por qué AES-256-GCM y no ChaCha20-Poly1305?**
 ChaCha20-Poly1305 no tiene ningún ataque publicado. Pero ENISA recomienda AES-256 con GCM y no incluye ChaCha20 en su lista, y la NSA (CNSA 2.0) pide AES-256-GCM. El script sigue el criterio más estricto. ChaCha20 sigue disponible para los servidores que no admiten AES-256-GCM.

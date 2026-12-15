@@ -1,5 +1,23 @@
 # Cambios
 
+## 2.14.0 (2026-12-15)
+
+Mac, Linux y Windows.
+
+- Paso 4 (Mac y Linux), nuevos ajustes de seguridad (Windows ya comprobaba los tres primeros):
+  - Clave del servidor: FAIL si no se comprueba en ninguna conexión (`StrictHostKeyChecking no` o `UserKnownHostsFile /dev/null` en la parte general); WARN si solo en algunos bloques Host.
+  - Reenvío: FAIL si `ForwardAgent` o `ForwardX11` van a todos los servidores; WARN si solo a algunos.
+  - Permisos de `~/.ssh`, de `~/.ssh/config` y de las claves privadas, con los comandos `chmod` para corregirlos.
+- Claves privadas sin contraseña o con el formato antiguo (contraseña protegida con MD5): WARN y el comando `ssh-keygen -p` para corregirlo. En el Mac, también cómo guardar la contraseña en el llavero. `ssh-keygen` solo comprueba si la clave se abre sin contraseña; el script nunca muestra ni guarda su contenido. Las claves de llave física (`sk-`) no se avisan.
+- Servidor SSH en el propio equipo: WARN si acepta conexiones (Mac: Sesión remota; Linux: sshd; Windows: servicio OpenSSH SSH Server), con cuántas claves pueden entrar con tu usuario y cómo desactivarlo si no lo necesitas. Sin `sudo`.
+- Publicación: `SHA256SUMS` va firmado (`SHA256SUMS.sig`). El README explica cómo comprobar la firma con la clave que GitHub publica en la cuenta del autor.
+
+## 2.13.0 (2026-12-15)
+
+- Número de versión único: desde esta versión, los scripts de Mac, Linux y Windows llevan el mismo número y la misma fecha. Linux (antes 0.15.0) y Windows (antes 0.8.0) pasan a la 2.13.0.
+- Claves ML-DSA: la recomendada es ML-DSA-87 con P-384 (`ssh-keygen -t mldsa87-p384`), la que piden la NSA (CNSA 2.0) y ENISA. OpenSSH la añadió el 5 de diciembre de 2026 y llega en una versión posterior a la 10.6. Mientras tanto, ML-DSA-44 con Ed25519 necesita OpenSSH 10.6.
+- Paso 4: la tabla distingue ML-DSA-87 y ML-DSA-44. Si tienes una clave ML-DSA-44 con Ed25519 y algún ssh del equipo ya admite ML-DSA-87 con P-384, sale WARN y el paso para crear la clave nueva cuando tus servidores la acepten.
+
 ## 2.12.1 (2026-12-14)
 
 - La primera línea de la salida (nombre, versión y fecha) ya no se parte en dos con las opciones largas, como `--actualizaciones`: la opción va ahora en su propia línea.
