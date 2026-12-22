@@ -1,5 +1,27 @@
 # Cambios
 
+## 2.19.0 (2026-12-22)
+
+Mac, Linux y Windows. Revisión completa con pruebas que buscan errores.
+
+Resultados que parecían buenos y no lo eran:
+
+- Ajustes de seguridad (paso 4): ahora cuentan también los bloques con comodines (`Host *.lab`), los bloques `Match` y los ficheros de `Include`. Antes, un `StrictHostKeyChecking no`, un `ForwardAgent yes` o una línea `KexAlgorithms` sin post-cuántico en ellos no se veía, y el script decía que todo estaba bien. Lo mismo con los algoritmos antiguos y con `AddKeysToAgent yes` dentro de un bloque.
+- Claves privadas sin contraseña: ahora se comprueban también las que no tienen su `.pub` al lado, las que son un enlace y las que eligen las líneas `IdentityFile` fuera de `~/.ssh`. En Windows, una clave `id_*` sin `.pub` salía como protegida sin haberla comprobado.
+- Los avisos de un bloque (agente, reenvío y clave del servidor) tienen ahora su paso en el Resultado, con el comando para encontrar la línea.
+
+Aplicar y deshacer:
+
+- `--deshacer` ya no borra una línea `Ciphers` o `KexAlgorithms` tuya escrita debajo de las del script. Si debajo hay opciones sueltas, deja `Match all` para que sigan valiendo para todos los servidores.
+- Ctrl-C después de escribir `~/.ssh/config` ya no dice "No hay cambios": dice que el fichero ha cambiado, dónde está la copia y cómo comprobarlo.
+
+Servidores y salida:
+
+- `--servidores`: un servidor que acepta la conexión y no contesta se corta a los 20 segundos. Antes, el script se quedaba esperando.
+- La lista de servidores puede empezar con la marca BOM de algunos editores.
+- Los comandos para cambiar la contraseña de una clave valen también con espacios en el nombre.
+- Linux: una línea enorme en `~/.ssh/config` ya no lo deja parado.
+
 ## 2.17.0 (2026-12-15)
 
 Mac, Linux y Windows.

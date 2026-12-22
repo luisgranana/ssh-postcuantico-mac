@@ -186,7 +186,7 @@ Si aplicaste una versión anterior a la 2.0, la línea del script está al princ
 
 - Sin tu permiso, el script no cambia nada. Con `--comprobar`, `--servidores`, `--claves` y `--actualizaciones`, nunca.
 - Solo cambia tu `~/.ssh/config`. Antes guarda una copia en `~/.ssh/config.bak-postcuantico-*`. También escribe el informe en `~/Library/Logs/ssh-postcuantico`, salvo con `--sin-informe`.
-- No toca tus claves, la lista de servidores conocidos ni los ficheros del sistema. De tus claves públicas (`*.pub`) lee el tipo, no el comentario. De las privadas, `ssh-keygen` solo comprueba si tienen contraseña, y el script lee su primera línea (el formato). Nunca muestra ni guarda su contenido.
+- No toca tus claves, la lista de servidores conocidos ni los ficheros del sistema. De tus claves públicas (`*.pub`) lee el tipo, no el comentario. De las privadas, `ssh-keygen` solo comprueba si tienen contraseña, y el script lee su primera línea (el formato). Mira los ficheros de `~/.ssh` y los que eligen tus líneas `IdentityFile`. Nunca muestra ni guarda su contenido.
 - No necesita la contraseña de administrador y no funciona con `sudo`.
 - Solo `--servidores`, `--claves` y `--actualizaciones` usan la red. Para saber si este Mac acepta conexiones SSH, el script intenta abrir el puerto 22 del propio Mac (127.0.0.1), sin salir a la red.
 - La salida no muestra tu usuario, direcciones IP ni rutas personales. Sí muestra el nombre de los ficheros de tus claves públicas. Lo que escribes en `--servidores` queda en la pantalla y en el informe.

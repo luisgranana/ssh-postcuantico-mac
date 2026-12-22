@@ -185,7 +185,7 @@ If you applied a version earlier than 2.0, the script's line is at the beginning
 
 - Without your permission, the script changes nothing. With `--check`, `--servers`, `--keys` and `--updates`, never.
 - It only changes your `~/.ssh/config`. It saves a copy in `~/.ssh/config.bak-postcuantico-*` first. It also writes the report in `~/Library/Logs/ssh-postcuantico`, except with `--no-report`.
-- It does not touch your keys, the list of known hosts or system files. Of your public keys (`*.pub`), it reads the type, not the comment. Of the private keys, `ssh-keygen` only checks if they have a passphrase, and the script reads their first line (the format). It never shows or saves their content.
+- It does not touch your keys, the list of known hosts or system files. Of your public keys (`*.pub`), it reads the type, not the comment. Of the private keys, `ssh-keygen` only checks if they have a passphrase, and the script reads their first line (the format). It looks at the files in `~/.ssh` and at those that your `IdentityFile` lines choose. It never shows or saves their content.
 - It does not need the administrator password and does not work with `sudo`.
 - Only `--servers`, `--keys` and `--updates` use the network. To know if this Mac accepts SSH connections, the script tries to open port 22 of the Mac itself (127.0.0.1), without going to the network.
 - The output does not show your user name, IP addresses or personal paths. It does show the file names of your public keys. What you type in `--servers` stays on the screen and in the report.

@@ -1,5 +1,5 @@
 #!/bin/zsh
-# ssh-postcuantico-mac.sh, versión 2.17.0 (15 de diciembre de 2026)
+# ssh-postcuantico-mac.sh, versión 2.19.0 (22 de diciembre de 2026)
 #
 # QUÉ HACE
 #   Revisa cómo protege tu Mac las conexiones SSH: las que usan, por ejemplo, git
@@ -158,7 +158,7 @@
 #   https://github.com/luisgranana/ssh-postcuantico-mac
 
 # ==== ENGLISH HELP ====
-# ssh-postcuantico-mac.sh, version 2.17.0 (15 December 2026)
+# ssh-postcuantico-mac.sh, version 2.19.0 (22 December 2026)
 #
 # WHAT IT DOES
 #   Checks how your Mac protects SSH connections: those used, for example, by git
@@ -336,8 +336,8 @@ emulate zsh
 setopt no_unset pipe_fail
 
 readonly SCRIPT=${0:A}
-readonly VERSION='2.17.0'
-readonly FECHA_VERSION='2026-12-15'   # fecha de publicación de esta versión (AAAA-MM-DD)
+readonly VERSION='2.19.0'
+readonly FECHA_VERSION='2026-12-22'   # fecha de publicación de esta versión (AAAA-MM-DD)
 fecha_version() {   # fecha de la versión: 14/12/2026 en español, 2026-12-14 en inglés
   if [[ $IDIOMA == en ]]; then print -r -- $FECHA_VERSION
   else print -r -- "${FECHA_VERSION[9,10]}/${FECHA_VERSION[6,7]}/${FECHA_VERSION[1,4]}"; fi
@@ -553,8 +553,25 @@ limpiar() {
   resultado
 }
 trap limpiar EXIT
-trap 'print; [[ -n $BAK_EN_CURSO ]] && rm -f -- "$BAK_EN_CURSO"; BAK_EN_CURSO=""
-      SIN_FIN=1; ESTADO=$(L "interrumpido." "interrupted."); print -u2 "$(L "Interrumpido. No hay cambios." "Interrupted. No changes.")"; exit 2' INT TERM HUP
+# Ctrl-C (o cierre de la ventana): dice la verdad sobre los cambios. BAK_EN_CURSO es la
+# copia de un cambio sin terminar: si ~/.ssh/config sigue igual que ella, no hay cambios.
+interrumpido() {
+  trap '' INT TERM HUP
+  print; SIN_FIN=1; ESTADO=$(L "interrumpido." "interrupted.")
+  if [[ -n $BAK_EN_CURSO ]]; then
+    if cmp -s -- "$BAK_EN_CURSO" "$CFG" || [[ $BAK_EN_CURSO == *-noexistia-* && ! -e $CFG ]]; then
+      rm -f -- "$BAK_EN_CURSO"; QUE_CAMBIO=''
+    else
+      QUE_CAMBIO=$(L '~/.ssh/config ya ha cambiado, pero sin terminar de verificarlo.' '~/.ssh/config has already changed, but the check did not finish.')
+      SIGUIENTE="$(L 'Copia' 'Copy'): ~/.ssh/${BAK_EN_CURSO:t}"$'\n'"$(L 'Para ver cómo ha quedado' 'To see the result'): zsh ${SCRIPT:t} $(L --comprobar --check)"
+    fi
+    BAK_EN_CURSO=''
+  fi
+  if [[ -n $QUE_CAMBIO ]]; then print -u2 -r -- "$(L "Interrumpido. Mira los cambios en el Resultado." "Interrupted. See the changes in the Result.")"
+  else print -u2 -r -- "$(L "Interrumpido. No hay cambios." "Interrupted. No changes.")"; fi
+  exit 2
+}
+trap interrumpido INT TERM HUP
 
 es_pq() { [[ $1 == (mlkem|sntrup)* ]] }   # cualquier método post-cuántico (híbrido) de OpenSSH
 estado_kex() { if (( ESTADO_OK )); then L 'post-cuántico.' 'post-quantum.'; else L 'no post-cuántico.' 'not post-quantum.'; fi }
@@ -1423,6 +1440,62 @@ solo_kex_antiguos() {   # solo_kex_antiguos lista -> 0 si todos los métodos son
   for m in ${(s:,:)1}; do [[ $KEX_ANTIGUOS == *,$m,* ]] || return 1; done
   return 0
 }
+ficheros_config() {   # ~/.ssh/config y los ficheros de sus Include (100 como máximo)
+  local f p x
+  local -a cola=("$CFG")
+  local -A leidos=()
+  while (( ${#cola} && ${#leidos} < 100 )); do
+    f=${cola[1]}; shift cola
+    [[ -f $f && -r $f && -z ${leidos[$f]-} ]] || continue
+    leidos[$f]=1; print -r -- "$f"
+    for p in ${(f)"$(awk '{ l = $0; sub(/^[ \t]+/, "", l); if (tolower(l) !~ /^include[ \t=]/) next
+          sub(/^[^ \t=]+[ \t=]+/, "", l); sub(/[ \t\r]+$/, "", l); gsub(/"/, "", l); n = split(l, a, /[ \t]+/)
+          for (i = 1; i <= n; i++) if (a[i] != "") print a[i] }' "$f")"}; do
+      [[ $p == \~/* ]] && p="$CASA/${p#\~/}"
+      [[ $p == /* ]] || p="$DIR_SSH/$p"
+      for x in ${~p}(N); do cola+=("$x"); done
+    done
+  done
+}
+
+# Lo que "ssh -G nombre" no puede decir: los bloques con comodines (Host *.lab), los Match y
+# los ficheros de Include no tienen un nombre que preguntar. Se leen sus líneas y se da por
+# malo lo que lo es, aunque otra línea anterior pudiera anularlo: mejor avisar de más.
+opciones_bloques() {   # -> "opción<TAB>bloque<TAB>valor" (nunca una dirección IP)
+  local f fich
+  for f in ${(f)"$(ficheros_config)"}; do
+    [[ $f == $CFG ]] && fich='' || fich=${f:t}
+    awk -v fich="$fich" -v lin="$(L línea line)" '
+    function limpia(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
+    function sale(q) { print q "\t" nom "\t" v }
+    BEGIN { ignora = (fich == ""); nom = fich }
+    { l = limpia($0); if (l == "" || l ~ /^#/) next
+      k = l; sub(/[ \t=].*/, "", k); r = substr(l, length(k) + 1); sub(/^[ \t]*=?[ \t]*/, "", r); gsub(/"/, "", r)
+      k = tolower(k); v = r; sub(/[ \t].*/, "", v); vl = tolower(v) }
+    k == "host" {
+      n = split(r, a, /[ \t]+/); todo = 0; concreto = 0; nom = ""
+      for (i = 1; i <= n; i++) {
+        if (a[i] == "*") todo = 1
+        if (a[i] !~ /[*?!]/) concreto = 1
+        if (nom == "" && a[i] !~ /^!/ && a[i] !~ /^[0-9.*?]+$/ && a[i] !~ /:/) nom = a[i]
+      }
+      if (nom == "") nom = "Host"
+      if (nom == "Host" || fich != "") nom = nom " (" (fich != "" ? fich ", " : "") lin " " NR ")"
+      ignora = todo || (fich == "" && concreto); next }
+    k == "match" { nom = "Match (" (fich != "" ? fich ", " : "") lin " " NR ")"; ignora = (tolower(r) == "all"); next }
+    ignora { next }
+    k == "stricthostkeychecking" && vl ~ /^(no|off|false)$/ { sale("shk") }
+    k == "userknownhostsfile" && (" " r " ") ~ / \/dev\/null / { sale("shk") }
+    k == "forwardagent" && vl != "no" { sale("fwd") }
+    k == "forwardx11" && vl == "yes" { sale("fwd") }
+    k == "addkeystoagent" && vl ~ /^(yes|ask|true)$/ { sale("akt") }
+    v ~ /^[-+^]/ { next }
+    k == "kexalgorithms" { sale("kex") }
+    k == "pubkeyacceptedalgorithms" || k == "pubkeyacceptedkeytypes" { sale("sig") }
+    k == "hostkeyalgorithms" { sale("hk") }' "$f"
+  done
+}
+
 revisar_antiguos() {
   local x h dest g sig hk kex
   local -a fallos=() destinos=("$(L 'Configuración general' 'General configuration')"$'\t'"ssh-postcuantico.invalid")
@@ -1439,6 +1512,15 @@ revisar_antiguos() {
     solo_sha1 "$sig" && fallos+=("$h: $(L 'con una clave RSA, solo firma con SHA-1 (ssh-rsa).' 'with an RSA key, it signs only with SHA-1 (ssh-rsa).')")
     solo_sha1 "$hk" && fallos+=("$h: $(L 'solo acepta la clave RSA del servidor con SHA-1.' 'it accepts the RSA key of the server only with SHA-1.')")
     solo_kex_antiguos "$kex" && fallos+=("$h: $(L 'solo acepta intercambios de claves antiguos.' 'it accepts only old key exchanges.')")
+  done
+  local op resto
+  for x in ${(f)"$(opciones_bloques)"}; do
+    op=${x%%$'\t'*}; resto=${x#*$'\t'}; h=${resto%%$'\t'*}; g=${resto#*$'\t'}
+    case $op in
+      sig) solo_sha1 "$g" && fallos+=("$h: $(L 'con una clave RSA, solo firma con SHA-1 (ssh-rsa).' 'with an RSA key, it signs only with SHA-1 (ssh-rsa).')") ;;
+      hk) solo_sha1 "$g" && fallos+=("$h: $(L 'solo acepta la clave RSA del servidor con SHA-1.' 'it accepts the RSA key of the server only with SHA-1.')") ;;
+      kex) solo_kex_antiguos "$g" && fallos+=("$h: $(L 'solo acepta intercambios de claves antiguos.' 'it accepts only old key exchanges.')") ;;
+    esac
   done
   print
   if (( ${#fallos} == 0 )); then
@@ -1477,18 +1559,34 @@ uid_de() {
   print -r -- ${u[1]}
 }
 
-# Claves privadas de ~/.ssh: las que tienen su .pub al lado (sin certificados).
+# Claves privadas: los ficheros de ~/.ssh que lo son por su primera línea o porque tienen
+# su .pub al lado (también enlaces) y las que eligen las líneas IdentityFile, estén donde estén.
 claves_privadas() {
-  local p
-  for p in $DIR_SSH/*.pub(N); do
-    [[ $p == *-cert.pub ]] && continue
-    [[ -f ${p%.pub} && ! -L ${p%.pub} ]] && print -r -- ${p%.pub}
+  local p l
+  local -A vistas=()
+  { print -rl -- $DIR_SSH/*(N^/)
+    for p in ${(f)"$(ficheros_config)"}; do
+      awk '{ l = $0; sub(/^[ \t]+/, "", l); if (tolower(l) !~ /^identityfile[ \t=]/) next
+             sub(/^[^ \t=]+[ \t=]+/, "", l); sub(/[ \t\r]+$/, "", l); gsub(/"/, "", l); print l }' "$p"
+    done } | while IFS= read -r p; do
+    [[ $p == \~/* ]] && p="$CASA/${p#\~/}"
+    [[ $p == %d/* ]] && p="$CASA/${p#%d/}"
+    [[ $p == *.pub || ! -f $p || ! -r $p || -n ${vistas[${p:A}]-} ]] && continue
+    l=''; IFS= read -r l < "$p" 2>/dev/null
+    [[ $l == '-----BEGIN '*'PRIVATE KEY-----'* || -f $p.pub ]] || continue
+    vistas[${p:A}]=1; print -r -- "$p"
   done
+}
+nombre_clave() { if [[ ${1:h} == $DIR_SSH ]]; then print -r -- "${1:t}"; else print -r -- "~${1#$CASA}"; fi }
+ruta_cmd() {   # ruta para un comando que se puede copiar: ~/... con los espacios escapados
+  local r=$1 pre=''
+  [[ $r == $CASA/* ]] && { pre='~'; r=${r#$CASA} }
+  print -r -- "$pre$(print -r -- "$r" | sed "s/[][ \"\$\`\\\\&|;<>()*?!#{}'^]/\\\\&/g")"
 }
 
 revisar_ajustes() {
   local x h dest g v akta='' fallo=0 aviso=0
-  local -a destinos=() shk_g=() shk_h=() fwd_g=() fwd_h=() pasos=() sinpq=() sug=() temas=()
+  local -a destinos=() akt_h=() shk_g=() shk_h=() fwd_g=() fwd_h=() pasos=() sinpq=() sug=() temas=()
   local -A visto=()
   local gen=$(L 'Configuración general' 'General configuration')
   # El mejor post-cuántico que admiten todos los ssh del equipo, para los bloques Host que
@@ -1506,7 +1604,8 @@ revisar_ajustes() {
     [[ -n ${visto[$h]-} ]] && continue
     visto[$h]=1
     g=$("${CLIENTES[1]}" -G -o ProxyJump=none -o ProxyCommand=none "$dest" 2>/dev/null) || continue
-    [[ $h == $gen ]] && akta=$(print -r -- "$g" | awk 'tolower($1)=="addkeystoagent"{print tolower($2); exit}')
+    v=$(print -r -- "$g" | awk 'tolower($1)=="addkeystoagent"{print tolower($2); exit}')
+    if [[ $h == $gen ]]; then akta=$v; elif [[ $v == (yes|true|ask) ]]; then akt_h+=("$h"); fi
     v=$(print -r -- "$g" | awk 'tolower($1)=="stricthostkeychecking"{print tolower($2); exit}')
     if [[ $v == (no|false|off) ]] || print -r -- "$g" | awk 'tolower($1)=="userknownhostsfile"{for(i=2;i<=NF;i++) if($i=="/dev/null") f=1} END{exit !f}'; then
       if [[ $h == $gen ]]; then shk_g+=($h); else shk_h+=($h); fi
@@ -1519,6 +1618,15 @@ revisar_ajustes() {
     if [[ -n $v ]]; then
       if [[ $h == $gen ]]; then fwd_g+=("$v"); else fwd_h+=("$h"); fi
     fi
+  done
+  for x in ${(f)"$(opciones_bloques)"}; do
+    v=${x%%$'\t'*}; g=${x#*$'\t'}; h=${g%%$'\t'*}; g=${g#*$'\t'}
+    case $v in
+      shk) (( ${shk_h[(Ie)$h]} )) || shk_h+=("$h") ;;
+      fwd) (( ${fwd_h[(Ie)$h]} )) || fwd_h+=("$h") ;;
+      akt) (( ${akt_h[(Ie)$h]} )) || akt_h+=("$h") ;;
+      kex) [[ -n $pq1 && ,$g, != *,(mlkem|sntrup)* ]] && { sinpq+=("$h"); sug+=("KexAlgorithms $pq1,$g") } ;;
+    esac
   done
 
   # Bloques Host cuya línea KexAlgorithms deja fuera los post-cuánticos
@@ -1541,6 +1649,7 @@ revisar_ajustes() {
   elif (( ${#shk_h} )); then
     temas+=("$(L 'clave del servidor' 'server key')"); aviso=1
     est WARN "$(L "Clave del servidor: no se comprueba en ${(j:, :)shk_h}. Hazlo solo con equipos de pruebas que cambian de clave." "Server key: it is not checked on ${(j:, :)shk_h}. Do it only with test machines that change their key.")"
+    pasos+=("$(L "Clave del servidor: si ${(j:, :)shk_h} no es un equipo de pruebas, quita \"StrictHostKeyChecking no\" y \"UserKnownHostsFile /dev/null\" de su bloque. Para encontrarlas:" "Server key: if ${(j:, :)shk_h} is not a test machine, remove \"StrictHostKeyChecking no\" and \"UserKnownHostsFile /dev/null\" from its block. To find them:")"$'\n'"> grep -niE 'stricthostkeychecking|userknownhostsfile' ~/.ssh/config")
   else
     est OK "$(L 'Clave del servidor: se comprueba en todas las conexiones.' 'Server key: it is checked on all connections.')"
   fi
@@ -1553,6 +1662,7 @@ revisar_ajustes() {
   elif (( ${#fwd_h} )); then
     temas+=("$(L 'reenvío' 'forwarding')"); aviso=1
     est WARN "$(L "Reenvío del agente o de X11 en ${(j:, :)fwd_h}. Úsalo solo con servidores en los que confías; para saltar a otro servidor, mejor ProxyJump." "Agent or X11 forwarding on ${(j:, :)fwd_h}. Use it only with servers that you trust; to jump to another server, ProxyJump is better.")"
+    pasos+=("$(L "Reenvío: si no lo necesitas en ${(j:, :)fwd_h}, quita ForwardAgent y ForwardX11 de su bloque. Para encontrarlas:" "Forwarding: if you do not need it on ${(j:, :)fwd_h}, remove ForwardAgent and ForwardX11 from its block. To find them:")"$'\n'"> grep -niE 'forwardagent|forwardx11' ~/.ssh/config")
   else
     est OK "$(L 'Reenvío del agente y de X11: desactivado.' 'Agent and X11 forwarding: off.')"
   fi
@@ -1564,6 +1674,10 @@ revisar_ajustes() {
     temas+=("$(L 'agente' 'agent')"); aviso=1
     est WARN "$(L 'Agente: las claves se quedan en el agente hasta que cierras la sesión (AddKeysToAgent yes). Mientras están, cualquier programa tuyo las puede usar sin preguntarte.' 'Agent: the keys stay in the agent until you log out (AddKeysToAgent yes). While they are there, any program of yours can use them without asking you.')"
     pasos+=("$(L 'Agente: en ~/.ssh/config, en la línea AddKeysToAgent, cambia yes por 1h. Pasada una hora, la clave sale del agente. Si su contraseña está en el llavero (UseKeychain yes), ssh la vuelve a cargar sin preguntarte. Para encontrar la línea:' 'Agent: in ~/.ssh/config, on the AddKeysToAgent line, change yes to 1h. After one hour, the key goes out of the agent. If its passphrase is in the keychain (UseKeychain yes), ssh loads it again without asking you. To find the line:')"$'\n'"> grep -ni addkeystoagent ~/.ssh/config")
+  elif (( ${#akt_h} )); then
+    temas+=("$(L 'agente' 'agent')"); aviso=1
+    est WARN "$(L "Agente: con ${(j:, :)akt_h}, la clave se queda en el agente hasta que cierras la sesión (AddKeysToAgent yes). Mientras está, cualquier programa tuyo la puede usar sin preguntarte." "Agent: with ${(j:, :)akt_h}, the key stays in the agent until you log out (AddKeysToAgent yes). While it is there, any program of yours can use it without asking you.")"
+    pasos+=("$(L "Agente: en ~/.ssh/config, en la línea AddKeysToAgent de ${(j:, :)akt_h}, cambia yes por 1h. Pasada una hora, la clave sale del agente. Si su contraseña está en el llavero (UseKeychain yes), ssh la vuelve a cargar sin preguntarte. Para encontrar las líneas:" "Agent: in ~/.ssh/config, on the AddKeysToAgent line of ${(j:, :)akt_h}, change yes to 1h. After one hour, the key goes out of the agent. If its passphrase is in the keychain (UseKeychain yes), ssh loads it again without asking you. To find the lines:")"$'\n'"> grep -ni addkeystoagent ~/.ssh/config")
   fi
 
   # Permisos
@@ -1572,7 +1686,7 @@ revisar_ajustes() {
   privs=(${(f)"$(claves_privadas)"})
   for x in $DIR_SSH $CFG $privs; do
     [[ -e $x ]] || continue
-    u=$(uid_de $x); m=$(modo_octal $x)
+    u=$(uid_de ${x:A}); m=$(modo_octal ${x:A})
     [[ -n $u && $u != $yo ]] && { ajenos+=("~${x#$CASA}"); continue }
     [[ -z $m ]] && continue
     if [[ $x == $DIR_SSH ]]; then
@@ -1580,7 +1694,7 @@ revisar_ajustes() {
     elif [[ $x == $CFG ]]; then
       (( (8#$m & 8#022) )) && perm+=("chmod 600 ~/.ssh/config")
     else
-      (( (8#$m & 8#077) )) && perm+=("chmod 600 ~/.ssh/${x:t}")
+      (( (8#$m & 8#077) )) && perm+=("chmod 600 $(ruta_cmd "$x")")
     fi
   done
   if (( ${#ajenos} )); then
@@ -1620,25 +1734,27 @@ revisar_ajustes() {
 
   # Contraseña y formato de las claves privadas
   local cab err
-  local -a sin=() viejo=() nocomp=()
+  local -a sin=() viejo=() nocomp=() cambiar=()
   for x in $privs; do
     cab=$(head -n 1 -- "$x" 2>/dev/null)
     if [[ $cab == '-----BEGIN '(RSA|DSA|EC)' PRIVATE KEY-----' ]] && grep -q -e '^Proc-Type: 4,ENCRYPTED' -- "$x" 2>/dev/null; then
-      viejo+=(${x:t}); continue
+      viejo+=("$(nombre_clave "$x")"); cambiar+=("$x"); continue
     fi
-    # Una clave de llave física (sk-) sin contraseña sigue necesitando la llave: no se avisa.
-    [[ $(head -c 64 -- "$x.pub" 2>/dev/null) == sk-* ]] && continue
     # Sin contraseña, ssh-keygen la abre. Con contraseña, dice "incorrect passphrase". Con
-    # otro error (permisos, un tipo que no conoce), no se sabe: no se afirma nada.
-    if err=$(SSH_ASKPASS_REQUIRE=never ssh-keygen -y -P '' -f "$x" </dev/null 2>&1 >/dev/null); then sin+=(${x:t})
-    elif [[ $err != *passphrase* ]]; then nocomp+=(${x:t}); fi
+    # otro error (permisos, un tipo que no conoce), no se sabe: no se afirma nada. Una clave
+    # de llave física (sk-) sin contraseña sigue necesitando la llave: no se avisa.
+    if cab=$(SSH_ASKPASS_REQUIRE=never ssh-keygen -y -P '' -f "$x" </dev/null 2>"$TMPD/err-clave"); then
+      [[ $cab == sk-* ]] || { sin+=("$(nombre_clave "$x")"); cambiar+=("$x") }
+    else
+      err=$(<"$TMPD/err-clave"); [[ $err == *passphrase* ]] || nocomp+=("$(nombre_clave "$x")")
+    fi
   done
   if (( ${#sin} + ${#viejo} )); then
     temas+=("$(L 'contraseña de las claves' 'key passphrases')"); aviso=1
     (( ${#sin} )) && est WARN "$(L "Claves sin contraseña: ${(j:, :)sin}. Quien copie el fichero (una copia de seguridad, un robo) puede usarla." "Keys without a passphrase: ${(j:, :)sin}. Anyone who copies the file (a backup, a theft) can use it.")"
     (( ${#viejo} )) && est WARN "$(L "Claves con formato antiguo: ${(j:, :)viejo}. Su contraseña está protegida con MD5, fácil de atacar." "Keys in the old format: ${(j:, :)viejo}. Their passphrase is protected with MD5, which is easy to attack.")"
     local cmds='' k
-    for k in $sin $viejo; do cmds+=$'\n'"> ssh-keygen -p -f ~/.ssh/$k"; done
+    for k in $cambiar; do cmds+=$'\n'"> ssh-keygen -p -f $(ruta_cmd "$k")"; done
     pasos+=("$(L 'Contraseña de las claves: pon una (o la misma, para pasar al formato nuevo). La clave no cambia y los servidores no notan nada:' 'Key passphrases: set one (or the same one, to move to the new format). The key does not change and the servers notice nothing:')$cmds")
     pasos+=("$(L 'Contraseña de las claves: para no escribirla cada vez, deja que la guarde el llavero de macOS. La clave está en el agente una hora; luego ssh la vuelve a cargar sin preguntarte. Añade estas líneas al principio de ~/.ssh/config (IgnoreUnknown evita un error en el ssh de Homebrew, que no conoce UseKeychain):' 'Key passphrases: to not type them each time, let the macOS keychain keep them. The key stays in the agent for one hour; then ssh loads it again without asking you. Add these lines at the start of ~/.ssh/config (IgnoreUnknown avoids an error in the Homebrew ssh, which does not know UseKeychain):')"$'\n'"> Host *"$'\n'">   IgnoreUnknown UseKeychain"$'\n'">   UseKeychain yes"$'\n'">   AddKeysToAgent 1h")
   elif (( ${#privs} > ${#nocomp} )); then
@@ -1950,7 +2066,6 @@ aplicar() {
   fi
   SIGUIENTE+="$(L 'Para deshacer' 'To undo'): zsh ${SCRIPT:t} $(L --deshacer --undo)"$'\n'
   SIGUIENTE+=$(L 'Solo cambia tu usuario. En otras cuentas, ejecuta el script otra vez.' 'Only your user changes. On other accounts, run the script again.')
-  BAK_EN_CURSO=''
 
   titulo "6. $(L Verificación Verification)"
   local bin lista fallo=0
@@ -1967,6 +2082,8 @@ aplicar() {
       else est FAIL "$bin, $(L cifrado cipher): ${l:-$(L 'sin dato' 'no data')}"; fallo=1; fi
     fi
   done
+
+  BAK_EN_CURSO=''
 
   if (( fallo )); then
     if (( existia )); then
@@ -2008,19 +2125,30 @@ deshacer() {
   bak=$(copia_seguridad) || error "$(L 'no se puede guardar la copia.' 'the copy cannot be saved.')" "$(L '~/.ssh/config no tiene cambios.' '~/.ssh/config has no changes.')"
   BAK_EN_CURSO=$bak
   nuevo=$(mktemp "$TMPD/t.XXXXXX") || falla_sin_cambios "$(L 'no se puede crear un fichero temporal.' 'a temporary file cannot be created.')"
-  # Quita la marca, un "Match all" justo detrás (versión 2.0) y las líneas KexAlgorithms y
-  # Ciphers que siguen (Ciphers desde la versión 2.9.0).
+  # Quita la marca, el "Match all" de detrás y una línea KexAlgorithms y otra Ciphers: las
+  # que puso el script. Si el usuario ha escrito otras debajo, son suyas y se quedan.
   # También quita la línea en blanco que el script deja justo antes de la marca.
   awk -v m1="$MARCA" -v m2="$MARCA_ANTIGUA" -v m3="$MARCA_LINUX" '
     function vaciar() { while (blancos > 0) { print ""; blancos-- } }
-    $0==m1 || $0==m2 || $0==m3 { if (blancos > 0) blancos--; vaciar(); salta=1; next }
-    salta==1 { t=tolower($0); gsub(/^[ \t]+|[ \t]+$/, "", t)
-               if (t == "match all") next
-               if (tolower($1) ~ /^(kexalgorithms|ciphers)/) next
-               salta=0 }
+    function soltar(  i) { for (i = 1; i <= n; i++) print esp[i]; n = 0 }
+    $0==m1 || $0==m2 || $0==m3 {
+      if (salta == 2) { if (n > 0 && esp[n] ~ /^[ \t]*$/) n--; soltar() }
+      if (blancos > 0) blancos--
+      vaciar(); salta = 1; general = kex = cif = 0; next }
+    salta == 1 { t = tolower($0); gsub(/^[ \t]+|[ \t]+$/, "", t)
+      if (t == "match all" && !general) { general = 1; next }
+      if (t ~ /^kexalgorithms[ \t=]/ && !kex) { kex = 1; next }
+      if (t ~ /^ciphers[ \t=]+\^?aes256-gcm@openssh\.com/ && !cif) { cif = 1; next }
+      salta = 2 }
+    # Líneas del usuario debajo: si son opciones sueltas, valían para todos los servidores
+    # gracias a "Match all". Se deja esa línea para que sigan valiendo igual.
+    salta == 2 { t = tolower($1)
+      if (t == "" || t ~ /^#/) { esp[++n] = $0; next }
+      if (general && t !~ /^(host|match)([=]|$)/) print "Match all"
+      soltar(); salta = 0 }
     /^[ \t]*$/ { blancos++; next }
     { vaciar(); print }
-    END { vaciar() }' "$CFG" > "$nuevo" || falla_sin_cambios "$(L 'no se puede preparar el fichero.' 'the file cannot be prepared.')"
+    END { vaciar(); soltar() }' "$CFG" > "$nuevo" || falla_sin_cambios "$(L 'no se puede preparar el fichero.' 'the file cannot be prepared.')"
   escribir_atomico "$CFG" "$nuevo" || falla_sin_cambios "$(L 'no se puede escribir ~/.ssh/config.' '~/.ssh/config cannot be written.')"
   QUE_CAMBIO=$(L 'líneas del script quitadas de ~/.ssh/config.' 'script lines removed from ~/.ssh/config.')
   SIGUIENTE="$(L 'Copia' 'Copy'): ~/.ssh/${bak:t}"$'\n'"$(L 'Para aplicar la mejora otra vez' 'To apply the improvement again'): zsh ${SCRIPT:t}"
@@ -2044,6 +2172,7 @@ sondear() {   # sondear destino puerto -> salida de ssh -vv
   local destino=$1 puerto=$2
   local -a opp=()
   [[ -n $puerto ]] && opp=(-p "$puerto")   # sin puerto: manda ~/.ssh/config (o el 22)
+  # ConnectTimeout no cubre a un servidor que acepta y luego calla: a los 20 s se corta.
   "${CLIENTES[1]}" -vv $opp \
       -o BatchMode=yes -o ConnectTimeout=5 -o ControlPath=none -o UpdateHostKeys=no \
       -o ClearAllForwardings=yes -o PermitLocalCommand=no \
@@ -2052,7 +2181,12 @@ sondear() {   # sondear destino puerto -> salida de ssh -vv
       -o UserKnownHostsFile=/dev/null -o GlobalKnownHostsFile=/dev/null \
       -o StrictHostKeyChecking=no -o CheckHostIP=no -o VerifyHostKeyDNS=no \
       -o ProxyJump=none -o ProxyCommand=none \
-      "$destino" true 2>&1 </dev/null | tr -d '\r'   # ssh puede terminar líneas con \r
+      "$destino" true > "$TMPD/sondeo" 2>&1 </dev/null &
+  local pid=$! i
+  for i in {1..200}; do kill -0 $pid 2>/dev/null || break; sleep 0.1; done
+  kill $pid 2>/dev/null && print -r -- 'Connection timed out' >> "$TMPD/sondeo"
+  wait $pid 2>/dev/null
+  tr -d '\r' < "$TMPD/sondeo"   # ssh puede terminar líneas con \r
 }
 
 # Orden de preferencia (de mejor a peor) para elegir el máximo que admite el servidor.
@@ -2360,6 +2494,7 @@ probar_fichero() {   # una línea por servidor: "nombre dirección [puerto]" o s
   while IFS= read -r linea || [[ -n $linea ]]; do
     n+=1
     linea=${linea%%$'\r'}
+    (( n == 1 )) && linea=${linea#$'\xef\xbb\xbf'}   # marca BOM de algunos editores
     linea=${${linea%%\#*}##[[:space:]]#}
     [[ -z ${linea//[[:space:]]/} ]] && continue
     campos=(${=linea})
