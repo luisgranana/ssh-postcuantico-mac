@@ -53,7 +53,9 @@ You do not need to install anything else or use the administrator password.
 
 | Command | What it does | Does it change anything? |
 |---|---|---|
-| `zsh ssh-postcuantico-mac.sh --check` | Checks the Mac and shows the history of changes made by the script. | No |
+| `zsh ssh-postcuantico-mac.sh --check` | Says how the Mac is and what to do next. | No |
+| `zsh ssh-postcuantico-mac.sh --remediation` | The same, with all the steps in full and their commands. | No |
+| `zsh ssh-postcuantico-mac.sh --verbose` | The same, with the explanation of each check and the history of changes. | No |
 | `zsh ssh-postcuantico-mac.sh` | Guided mode. If it can be improved, proposes the change and asks. | Only if you say yes |
 | `zsh ssh-postcuantico-mac.sh --undo` | Removes the lines that the script added. | Only if you say yes |
 | `zsh ssh-postcuantico-mac.sh --servers` | Checks the servers you type: method, keys and what to do. | No |
@@ -62,76 +64,62 @@ You do not need to install anything else or use the administrator password.
 | `zsh ssh-postcuantico-mac.sh --updates` | Asks Apple whether there are pending macOS updates. | No |
 | `zsh ssh-postcuantico-mac.sh --help` | Explains each step and each result. | No |
 
-Start with `--check`.
+Start with `--check`. The result has two blocks:
 
-Each time you run the script, it saves the output in a text file with the version, the date and the time, in `~/Library/Logs/ssh-postcuantico` (for example, `report-20261214-163116.txt`). Only your user can read it, and it is not synced with iCloud. At the end, the script shows the file name. To not save it, add `--no-report` (`--sin-informe`): `zsh ssh-postcuantico-mac.sh --check --no-report`.
+- **Current state:** the most urgent thing, and each control in its group: good (OK), depends on others (EXT), information (INFO), not checked (SKIP), you should improve it (WARN) and serious (FAIL). What you must repair is at the end, with the number of its step.
+- **Next steps:** what to do, in order. The first one is shown in full; the others, with `--remediation`.
+
+For automation: `--short` (six lines), `--json` and the exit code: 0 nothing to do, 1 things to improve, 2 serious problems, 3 error or something not checked.
+
+Each time you run the script, it saves the output in a text file with the version, the date and the time, in `~/Library/Logs/ssh-postcuantico` (for example, `report-20261214-163116.txt`). Only your user can read it, and it is not synced with iCloud. It also has the full explanation of `--verbose`. At the end, the script shows the file name. To not save it, add `--no-report` (`--sin-informe`): `zsh ssh-postcuantico-mac.sh --check --no-report`.
 
 In Terminal, the status shows in color: OK in green, WARN in yellow, FAIL and ERR in red. The text says the same without color. To remove the colors: `NO_COLOR=1 zsh ssh-postcuantico-mac.sh`.
 
-The script uses the macOS language (System Settings > General > Language & Region). To choose another one, add `--lang en` or `--lang es` first: `zsh ssh-postcuantico-mac.sh --lang en --check`. The Spanish option names (`--comprobar`, `--servidores`, `--claves`, `--deshacer`, `--actualizaciones`, `--ayuda`) also work.
+The script uses the macOS language (System Settings > General > Language & Region). To choose another one, add `--lang en` or `--lang es` first: `zsh ssh-postcuantico-mac.sh --lang en --check`. The Spanish option names (`--comprobar`, `--pasos`, `--detalle`, `--breve`, `--servidores`, `--claves`, `--deshacer`, `--actualizaciones`, `--ayuda`) also work.
 
 ### Example
 
 ```
-== 1. Mac ==
-macOS 27.2.1
-/usr/bin/ssh: OpenSSH 10.5p1
-  Post-quantum: mlkem768x25519-sha256, sntrup761x25519-sha512,
-  sntrup761x25519-sha512@openssh.com
+ssh-postcuantico-mac.sh 3.0.0 (2026-12-31) | macOS 27.3.1 | OpenSSH 10.6p1
+2026-12-31 20:04 CET | Read only
 
-== 2. First method ==
-WARN /usr/bin/ssh: ecdh-sha2-nistp256 (not post-quantum)
-WARN /usr/bin/ssh, cipher: chacha20-poly1305@openssh.com (better:
-     aes256-gcm@openssh.com)
+== CURRENT STATE: IMPROVEMENTS NEEDED (3 to improve, 7 good) ==
+What you send today over SSH could be decrypted in the future.
+Protection against quantum computers: no, ssh starts with a method that does not
+have it.
 
-== 3. Why ==
-Apple setting: apple.conf (in use).
-  Asks first for: ecdh-sha2-nistp256 (not post-quantum).
-Your ~/.ssh/config: no KexAlgorithms lines.
-The first method comes from the system: ecdh-sha2-nistp256 (not post-quantum).
+Good (7)
+OK    Old methods        Your configuration does not force them
+OK    Host blocks        None leaves out post-quantum
+OK    Server key         Always checked (StrictHostKeyChecking)
+OK    Forwarding         Off (ForwardAgent, ForwardX11)
+OK    Permissions        Only you can open ~/.ssh
+OK    Private keys       With a passphrase and the new format
+OK    Remote Login       Off (sshd server)
 
-== 4. SSH keys ==
-Goal: ECDSA P-384 keys now. ML-DSA when your servers accept them.
+Depends on others: you do not have to do anything (1)
+EXT   ML-DSA keys        Your ssh supports them; your servers must accept them
 
-     KEY         TYPE         ACTION     USE
-WARN id_ed25519  Ed25519      Replace    github.com, default
+You should improve it (3)
+WARN  Key exchange       ecdh-sha2-nistp256, not post-quantum (step 1)
+WARN  Cipher             chacha20-poly1305 goes first; AES-256-GCM is better
+                         (step 1)
+WARN  Keys to replace    id_ed25519 (Ed25519) (step 2)
 
-Default: ssh tries the key on servers that have no key chosen in ~/.ssh/config.
+== NEXT STEPS (5) ==
+Step 1: Apply the improvement of this script.
+   It adds some lines at the end of your ~/.ssh/config. First it shows them,
+   asks for permission and saves a copy:
+         zsh ssh-postcuantico-mac.sh
 
-git signing: you do not sign commits.
+Step 2: See which key type each server accepts.
+Step 3: Create an ECDSA P-384 key.
+Step 4: Replace id_ed25519 with id_ecdsa.
+Step 5: Retire the keys that you no longer use.
 
-OK   Old algorithms: your configuration does not force them.
-
-== 5. History ==
-This script has made no changes for your user.
-
-== Result ==
-Option: --check (read only)
-Key exchange: not post-quantum. It can be improved.
-SSH keys: 1 to replace (step 4).
-Cipher: it can be improved (AES-256-GCM first, step 2).
-Changes on the Mac: none.
-Next step: run "zsh ssh-postcuantico-mac.sh". The script asks before changing
-anything.
-Then: replace the keys without hurry. Do not delete any key until the new one
-works.
-  - Before you start, see which key type each server accepts:
-        zsh ssh-postcuantico-mac.sh --keys
-  - Create an ECDSA P-384 key. Set a passphrase when it asks:
-        ssh-keygen -t ecdsa -b 384 -f ~/.ssh/id_ecdsa
-  - Replace id_ed25519 with id_ecdsa:
-      1. Add ~/.ssh/id_ecdsa.pub to github.com. On GitHub, GitLab and similar,
-         you do it on their website, in the SSH keys section.
-      2. In ~/.ssh/config, in the block of github.com, change the IdentityFile
-         line to:
-           IdentityFile ~/.ssh/id_ecdsa
-      3. Test that it connects:
-           ssh -o IdentitiesOnly=yes -i ~/.ssh/id_ecdsa github.com
-  - At the end, retire the keys that you no longer use. They go to
-    ~/.ssh/retired, they are not deleted:
-        cd ~/.ssh
-        mkdir -p retired
-        mv id_ed25519 id_ed25519.pub retired/
+To see all the steps in full:
+   zsh ssh-postcuantico-mac.sh --remediation
+When you finish, run this script again to check it.
 ```
 
 ### List of servers
@@ -214,14 +202,25 @@ The script checks all the ssh programs on the Mac, because all of them read the 
 If your Mac already offers a post-quantum method first, the limit is on the server: it does not support those methods. OpenSSH supports them since version 9.0 (`sntrup761x25519-sha512`) and 9.9 (`mlkem768x25519-sha256`). See "Per-server settings".
 
 **What about SSH keys?**
-Keys identify you to the server; the key exchange protects the data of the connection. The script creates and changes no keys: step 4 tells you what to do with each one and the Result gives you the commands.
+Keys identify you to the server; the key exchange protects the data of the connection. The script creates and changes no keys: step 4 of `--verbose` tells you what to do with each one and the Result gives you the commands.
 
 - The table of step 4 has one row per key in `~/.ssh`: its type, what to do and what you use it for (the blocks of `~/.ssh/config` that choose it, git signing, or "default" if ssh tries it on any server).
-- **Replace**: you use it and its type should change (Ed25519 and ECDSA P-256 use 256-bit curves, which the NSA asks to review; RSA below 3072 bits is weak). The Result tells you which key to use instead, where to add it, which line to change and how to test it.
-- **Retire**: it is not in `~/.ssh/config`. If you do not use it, the Result tells you how to move it to `~/.ssh/retired`, without deleting it.
+- **Replace**: you use it and its type should change (Ed25519 and ECDSA P-256 use 256-bit curves, which the NSA asks to review; RSA below 3072 bits is weak). The next steps tell you which key to use instead, where to add it, which line to change and how to test it.
+- **Retire**: it is not in `~/.ssh/config`. If you do not use it, the next steps tell you how to move it to `~/.ssh/retired`, without deleting it.
 - **Check**: it has a standard name (`id_rsa`, `id_ed25519`…) and ssh tries it on any server, so the script cannot know if you use it.
-- **git signing**: ENISA asks for one key to log in to servers and another one to sign. If git signs with a key that you also use to log in to servers, step 4 shows WARN and the Result tells you how to create `~/.ssh/id_ecdsa_firma` (ECDSA P-384) and use it only for signing. Keep the old key on GitHub as "Signing Key": GitHub uses it to check the old commits.
-- The new key is an ECDSA P-384 key, the temporary solution until your servers accept post-quantum ML-DSA keys. The best one is ML-DSA-87 with P-384 (`ssh-keygen -t mldsa87-p384`), the one that the NSA and ENISA ask for: OpenSSH added it in December 2026 and it comes in a version after 10.6. Until then, ML-DSA-44 with Ed25519 needs OpenSSH 10.6 on your Mac and on the server. If you have an ML-DSA-44 key and your ssh already supports ML-DSA-87, step 4 says so. `--keys` tells you which type each server accepts. Do not delete a key until the new one works.
+- **git signing**: ENISA asks for one key to log in to servers and another one to sign. If git signs with a key that you also use to log in to servers, step 4 shows WARN and the next steps tell you how to create `~/.ssh/id_ecdsa_firma` (ECDSA P-384) and use it only for signing. Keep the old key on GitHub as "Signing Key": GitHub uses it to check the old commits.
+- The new key is an ECDSA P-384 key, the temporary solution until your servers accept post-quantum ML-DSA keys. The best one is ML-DSA-87 with P-384 (`ssh-keygen -t mldsa87-p384`), the one that the NSA and ENISA ask for: it needs OpenSSH 10.7 (28 December 2026) on both sides. Another option, ML-DSA-44 with Ed25519, needs OpenSSH 10.6 on your Mac and on the server. If you have an ML-DSA-44 key and your ssh already supports ML-DSA-87, step 4 says so. `--keys` tells you which type each server accepts. Do not delete a key until the new one works.
+
+**How long are my keys good for?**
+On 30 December 2026, NIST set dates ([timelines](https://csrc.nist.gov/projects/crypto-transitions)) and the NSA asked to move quickly away from 256-bit curves ([statement](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4687735/usg-follow-up-joint-statement-on-post-quantum-cryptography/)). They bind the US administration; this script follows them to be safe.
+
+| Key | NIST advises against it | NIST withdraws it | In this script |
+|---|---|---|---|
+| Ed25519, ECDSA P-256 | Now | End of 2027 | WARN; FAIL from 2028 |
+| ECDSA P-384 and P-521, RSA | From 2029 | End of 2032 (planned) | OK if RSA has 3072 bits or more |
+| ML-DSA | No date | No date | OK |
+
+`sntrup761x25519-sha512` is post-quantum, but SNTRUP761 is not a NIST standard. The script accepts it and says so; it puts ML-KEM first if your ssh has it (OpenSSH 9.9 or later).
 
 **Why AES-256-GCM and not ChaCha20-Poly1305?**
 ChaCha20-Poly1305 has no published attack. But ENISA recommends AES-256 with GCM and does not include ChaCha20 in its list, and the NSA (CNSA 2.0) asks for AES-256-GCM. The script follows the stricter criterion. ChaCha20 stays available for servers that do not support AES-256-GCM.
@@ -251,6 +250,8 @@ Tested on macOS 27.2.1 with OpenSSH 10.5p1 (version 2.0.0, except where noted):
 - [OpenSSH: Post-Quantum Cryptography](https://www.openssh.com/pq.html)
 - [OpenSSH 10.0 release notes](https://www.openssh.com/txt/release-10.0)
 - [OpenSSH 10.6 release notes](https://www.openssh.com/txt/release-10.6)
+- [OpenSSH 10.7 release notes](https://www.openssh.com/txt/release-10.7)
+- [NIST: transition timelines](https://csrc.nist.gov/projects/crypto-transitions)
 
 ## License
 

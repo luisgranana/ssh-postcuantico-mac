@@ -53,7 +53,9 @@ No hace falta instalar nada más ni usar la contraseña de administrador.
 
 | Orden | Qué hace | ¿Cambia algo? |
 |---|---|---|
-| `zsh ssh-postcuantico-mac.sh --comprobar` | Revisa el Mac y muestra el historial de cambios del script. | No |
+| `zsh ssh-postcuantico-mac.sh --comprobar` | Dice cómo está el Mac y qué hacer después. | No |
+| `zsh ssh-postcuantico-mac.sh --pasos` | Igual, con todos los pasos completos y sus comandos. | No |
+| `zsh ssh-postcuantico-mac.sh --detalle` | Igual, con la explicación de cada comprobación y el historial de cambios. | No |
 | `zsh ssh-postcuantico-mac.sh` | Modo guiado. Si se puede mejorar, propone el cambio y pide permiso. | Solo si respondes que sí |
 | `zsh ssh-postcuantico-mac.sh --deshacer` | Quita la línea que añadió el script. | Solo si respondes que sí |
 | `zsh ssh-postcuantico-mac.sh --servidores` | Comprueba los servidores que escribas: método, claves y qué hacer. | No |
@@ -62,77 +64,62 @@ No hace falta instalar nada más ni usar la contraseña de administrador.
 | `zsh ssh-postcuantico-mac.sh --actualizaciones` | Pregunta a Apple si hay actualizaciones de macOS pendientes. | No |
 | `zsh ssh-postcuantico-mac.sh --ayuda` | Explica cada paso y cada resultado. | No |
 
-Empieza por `--comprobar`.
+Empieza por `--comprobar`. El resultado tiene dos bloques:
 
-Cada vez que ejecutas el script, guarda la salida en un fichero de texto con la versión, el día y la hora, en `~/Library/Logs/ssh-postcuantico` (por ejemplo, `informe-20261214-163116.txt`). Solo lo puede leer tu usuario y no se sincroniza con iCloud. Al final, el script dice el nombre del fichero. Para no guardarlo, añade `--sin-informe` (`--no-report`): `zsh ssh-postcuantico-mac.sh --comprobar --sin-informe`.
+- **Estado actual:** lo más urgente, y cada control en su grupo: correcto (OK), depende de otros (EXT), información (INFO), sin comprobar (SKIP), conviene mejorarlo (WARN) y grave (FAIL). Lo que hay que arreglar sale al final, con el número de su paso.
+- **Siguientes pasos:** qué hacer, en orden. El primero sale completo; los demás, con `--pasos`.
+
+Para automatizar: `--breve` (seis líneas), `--json` y el código de salida: 0 nada que hacer, 1 cosas que mejorar, 2 problemas graves, 3 error o algo sin comprobar.
+
+Cada vez que ejecutas el script, guarda la salida en un fichero de texto con la versión, el día y la hora, en `~/Library/Logs/ssh-postcuantico` (por ejemplo, `informe-20261214-163116.txt`). Solo lo puede leer tu usuario y no se sincroniza con iCloud. Lleva también la explicación completa de `--detalle`. Al final, el script dice el nombre del fichero. Para no guardarlo, añade `--sin-informe` (`--no-report`): `zsh ssh-postcuantico-mac.sh --comprobar --sin-informe`.
 
 En Terminal, el estado sale en color: OK en verde, WARN en amarillo, FAIL y ERR en rojo. El texto dice lo mismo sin color. Para quitar los colores: `NO_COLOR=1 zsh ssh-postcuantico-mac.sh`.
 
-El script usa el idioma de macOS (Ajustes del Sistema > General > Idioma y región). Para elegir otro, añade `--lang es` o `--lang en` al principio: `zsh ssh-postcuantico-mac.sh --lang en --check`. Las opciones en inglés (`--check`, `--servers`, `--keys`, `--undo`, `--updates`, `--help`) también funcionan.
+El script usa el idioma de macOS (Ajustes del Sistema > General > Idioma y región). Para elegir otro, añade `--lang es` o `--lang en` al principio: `zsh ssh-postcuantico-mac.sh --lang en --check`. Las opciones en inglés (`--check`, `--remediation`, `--verbose`, `--short`, `--servers`, `--keys`, `--undo`, `--updates`, `--help`) también funcionan.
 
 ### Ejemplo
 
 ```
-== 1. Mac ==
-macOS 27.2.1
-/usr/bin/ssh: OpenSSH 10.5p1
-  Post-cuánticos: mlkem768x25519-sha256, sntrup761x25519-sha512,
-  sntrup761x25519-sha512@openssh.com
+ssh-postcuantico-mac.sh 3.0.0 (2026-12-31) | macOS 27.3.1 | OpenSSH 10.6p1
+2026-12-31 20:04 CET | Solo lectura
 
-== 2. Primer método ==
-WARN /usr/bin/ssh: ecdh-sha2-nistp256 (no post-cuántico)
-WARN /usr/bin/ssh, cifrado: chacha20-poly1305@openssh.com (mejor:
-     aes256-gcm@openssh.com)
+== ESTADO ACTUAL: HAY COSAS QUE MEJORAR (3 por mejorar, 7 correctas) ==
+Lo que envías hoy por SSH se podría descifrar en el futuro.
+Protección frente a ordenadores cuánticos: no, ssh empieza por un método que no
+la tiene.
 
-== 3. Por qué ==
-Ajuste de Apple: apple.conf (en uso).
-  Pide primero: ecdh-sha2-nistp256 (no post-cuántico).
-Tu ~/.ssh/config: sin líneas KexAlgorithms.
-El primer método viene del sistema: ecdh-sha2-nistp256 (no post-cuántico).
+Correcto (7)
+OK    Métodos antiguos   Tu configuración no obliga a usarlos
+OK    Bloques Host       Ninguno deja fuera el post-cuántico
+OK    Clave de servidor  Se comprueba siempre (StrictHostKeyChecking)
+OK    Reenvío            Desactivado (ForwardAgent, ForwardX11)
+OK    Permisos           Solo tú puedes abrir ~/.ssh
+OK    Claves privadas    Con contraseña y formato nuevo
+OK    Sesión remota      Desactivada (servidor sshd)
 
-== 4. Claves SSH ==
-Objetivo: claves ECDSA P-384 ahora. ML-DSA cuando tus servidores las acepten.
+Depende de otros: no tienes que hacer nada (1)
+EXT   Claves ML-DSA      Tu ssh las admite; falta que las acepten tus servidores
 
-     CLAVE       TIPO         QUÉ HACER  USO
-WARN id_ed25519  Ed25519      Sustituir  github.com, por defecto
+Conviene mejorarlo (3)
+WARN  Intercambio claves ecdh-sha2-nistp256, no post-cuántico (paso 1)
+WARN  Cifrado            chacha20-poly1305 va primero; mejor AES-256-GCM
+                         (paso 1)
+WARN  Claves a cambiar   id_ed25519 (Ed25519) (paso 2)
 
-Por defecto: ssh prueba la clave en los servidores que no tienen una clave
-elegida en ~/.ssh/config.
+== SIGUIENTES PASOS (5) ==
+Paso 1: Aplica la mejora de este script.
+   Añade unas líneas al final de tu ~/.ssh/config. Antes las enseña, pide
+   permiso y guarda una copia:
+         zsh ssh-postcuantico-mac.sh
 
-Firma de git: no firmas los commits.
+Paso 2: Mira qué tipo de clave acepta cada servidor.
+Paso 3: Crea una clave ECDSA P-384.
+Paso 4: Sustituye id_ed25519 por id_ecdsa.
+Paso 5: Retira las claves que ya no uses.
 
-OK   Algoritmos antiguos: tu configuración no obliga a usarlos.
-
-== 5. Historial ==
-Este script no ha hecho cambios en tu usuario.
-
-== Resultado ==
-Opción: --comprobar (solo lectura)
-Intercambio de claves: no post-cuántico. Se puede mejorar.
-Claves SSH: 1 para cambiar (paso 4).
-Cifrado: se puede mejorar (AES-256-GCM primero, paso 2).
-Cambios en el Mac: ninguno.
-Siguiente paso: ejecuta "zsh ssh-postcuantico-mac.sh". El script pide permiso
-antes de cambiar.
-Después: cambia las claves sin prisa. No borres ninguna hasta que la nueva
-funcione.
-  - Antes de empezar, mira qué tipo de clave acepta cada servidor:
-        zsh ssh-postcuantico-mac.sh --claves
-  - Crea una clave ECDSA P-384. Pon una contraseña cuando la pida:
-        ssh-keygen -t ecdsa -b 384 -f ~/.ssh/id_ecdsa
-  - Sustituye id_ed25519 por id_ecdsa:
-      1. Añade ~/.ssh/id_ecdsa.pub a github.com. En GitHub, GitLab y similares,
-         se hace en su web, en el apartado de claves SSH.
-      2. En ~/.ssh/config, en el bloque de github.com, cambia la línea
-         IdentityFile por:
-           IdentityFile ~/.ssh/id_ecdsa
-      3. Prueba que entra:
-           ssh -o IdentitiesOnly=yes -i ~/.ssh/id_ecdsa github.com
-  - Al final, retira las claves que ya no uses. Se guardan en ~/.ssh/retiradas,
-    no se borran:
-        cd ~/.ssh
-        mkdir -p retiradas
-        mv id_ed25519 id_ed25519.pub retiradas/
+Para ver todos los pasos completos:
+   zsh ssh-postcuantico-mac.sh --pasos
+Al terminar, ejecuta otra vez este script para comprobarlo.
 ```
 
 ### Lista de servidores
@@ -215,14 +202,25 @@ El script revisa todos los ssh del Mac, porque todos leen el mismo `~/.ssh/confi
 Si tu Mac ya ofrece primero un método post-cuántico, el límite está en el servidor: no admite esos métodos. OpenSSH los admite desde la versión 9.0 (`sntrup761x25519-sha512`) y 9.9 (`mlkem768x25519-sha256`).
 
 **¿Y las claves SSH?**
-Las claves sirven para identificarte ante el servidor; el intercambio de claves protege los datos de la conexión. El script no crea ni cambia claves: el paso 4 te dice qué hacer con cada una y el Resultado te da los comandos.
+Las claves sirven para identificarte ante el servidor; el intercambio de claves protege los datos de la conexión. El script no crea ni cambia claves: el paso 4 de `--detalle` te dice qué hacer con cada una y el Resultado te da los comandos.
 
 - La tabla del paso 4 tiene una fila por clave de `~/.ssh`: su tipo, qué hacer y para qué la usas (los bloques de `~/.ssh/config` que la eligen, la firma de git, o "por defecto" si ssh la prueba en cualquier servidor).
-- **Sustituir**: la usas y es de un tipo que conviene cambiar (Ed25519 y ECDSA P-256 usan curvas de 256 bits, que la NSA pide revisar; RSA de menos de 3072 bits es débil). El Resultado dice qué clave usar en su lugar, dónde añadirla, qué línea cambiar y cómo probarla.
-- **Retirar**: no aparece en `~/.ssh/config`. Si no la usas, el Resultado dice cómo moverla a `~/.ssh/retiradas`, sin borrarla.
+- **Sustituir**: la usas y es de un tipo que conviene cambiar (Ed25519 y ECDSA P-256 usan curvas de 256 bits, que la NSA pide revisar; RSA de menos de 3072 bits es débil). Los siguientes pasos dicen qué clave usar en su lugar, dónde añadirla, qué línea cambiar y cómo probarla.
+- **Retirar**: no aparece en `~/.ssh/config`. Si no la usas, los siguientes pasos dicen cómo moverla a `~/.ssh/retiradas`, sin borrarla.
 - **Revisar**: tiene un nombre estándar (`id_rsa`, `id_ed25519`…) y ssh la prueba en cualquier servidor, así que el script no puede saber si la usas.
-- **Firma de git**: ENISA pide una clave para entrar en servidores y otra para firmar. Si git firma con una clave con la que también entras en servidores, el paso 4 sale WARN y el Resultado dice cómo crear `~/.ssh/id_ecdsa_firma` (ECDSA P-384) y usarla solo para firmar. Deja la clave anterior en GitHub como "Signing Key": GitHub la usa para comprobar los commits antiguos.
-- La clave nueva es una ECDSA P-384, la solución temporal hasta que tus servidores acepten claves post-cuánticas ML-DSA. La mejor es ML-DSA-87 con P-384 (`ssh-keygen -t mldsa87-p384`), la que piden la NSA y ENISA: OpenSSH la añadió en diciembre de 2026 y llega en una versión posterior a la 10.6. Mientras tanto, ML-DSA-44 con Ed25519 necesita OpenSSH 10.6 en tu Mac y en el servidor. Si tienes una ML-DSA-44 y tu ssh ya admite ML-DSA-87, el paso 4 lo dice. `--claves` te dice qué tipo acepta cada servidor. No borres una clave hasta que la nueva funcione.
+- **Firma de git**: ENISA pide una clave para entrar en servidores y otra para firmar. Si git firma con una clave con la que también entras en servidores, el paso 4 sale WARN y los siguientes pasos dicen cómo crear `~/.ssh/id_ecdsa_firma` (ECDSA P-384) y usarla solo para firmar. Deja la clave anterior en GitHub como "Signing Key": GitHub la usa para comprobar los commits antiguos.
+- La clave nueva es una ECDSA P-384, la solución temporal hasta que tus servidores acepten claves post-cuánticas ML-DSA. La mejor es ML-DSA-87 con P-384 (`ssh-keygen -t mldsa87-p384`), la que piden la NSA y ENISA: necesita OpenSSH 10.7 (28 de diciembre de 2026) en los dos lados. Otra opción, ML-DSA-44 con Ed25519, necesita OpenSSH 10.6 en tu Mac y en el servidor. Si tienes una ML-DSA-44 y tu ssh ya admite ML-DSA-87, el paso 4 lo dice. `--claves` te dice qué tipo acepta cada servidor. No borres una clave hasta que la nueva funcione.
+
+**¿Hasta cuándo sirven mis claves?**
+El 30 de diciembre de 2026, NIST puso fechas ([calendario](https://csrc.nist.gov/projects/crypto-transitions)) y la NSA pidió migrar rápido las curvas de 256 bits ([comunicado](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4687735/usg-follow-up-joint-statement-on-post-quantum-cryptography/)). Obligan a la administración de EE. UU.; este script las sigue por prudencia.
+
+| Clave | NIST la desaconseja | NIST la retira | En este script |
+|---|---|---|---|
+| Ed25519, ECDSA P-256 | Ya | Al acabar 2027 | WARN; FAIL desde 2028 |
+| ECDSA P-384 y P-521, RSA | Desde 2029 | Al acabar 2032 (previsto) | OK si RSA tiene 3072 bits o más |
+| ML-DSA | Sin fecha | Sin fecha | OK |
+
+`sntrup761x25519-sha512` es post-cuántico, pero SNTRUP761 no es un estándar de NIST. El script lo da por bueno y lo dice; pone antes ML-KEM si tu ssh lo tiene (OpenSSH 9.9 o posterior).
 
 **¿Por qué AES-256-GCM y no ChaCha20-Poly1305?**
 ChaCha20-Poly1305 no tiene ningún ataque publicado. Pero ENISA recomienda AES-256 con GCM y no incluye ChaCha20 en su lista, y la NSA (CNSA 2.0) pide AES-256-GCM. El script sigue el criterio más estricto. ChaCha20 sigue disponible para los servidores que no admiten AES-256-GCM.
@@ -252,6 +250,8 @@ Probado en macOS 27.2.1 con OpenSSH 10.5p1 (versión 2.0.0, salvo donde se indic
 - [OpenSSH: Post-Quantum Cryptography](https://www.openssh.com/pq.html)
 - [Notas de OpenSSH 10.0](https://www.openssh.com/txt/release-10.0)
 - [Notas de OpenSSH 10.6](https://www.openssh.com/txt/release-10.6)
+- [Notas de OpenSSH 10.7](https://www.openssh.com/txt/release-10.7)
+- [NIST: calendario de transición](https://csrc.nist.gov/projects/crypto-transitions)
 
 ## Licencia
 

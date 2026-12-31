@@ -1,5 +1,24 @@
 # Cambios
 
+## 3.0.0 (2026-12-31)
+
+Mac, Linux y Windows. Salida nueva, con dos bloques: cómo está tu equipo y qué hacer después.
+
+**Atención, cambian los códigos de salida** de `--comprobar` y del modo guiado (en Windows, de cada ejecución): 0 nada que hacer, 1 cosas que mejorar, 2 problemas graves, 3 error o algo sin comprobar. Antes, el 2 era un error. Revisa los programas que los usen.
+
+- La comprobación (`--comprobar` en Mac y Linux): la primera línea del estado dice el resultado y el recuento. Los controles van en grupos, y lo que hay que arreglar sale al final, junto a los siguientes pasos y con el número del suyo. Los pasos van en orden; el primero sale completo.
+- Opciones nuevas, de solo lectura: `--pasos`, `--detalle` (la explicación de antes, con el historial), `--breve` y `--json`.
+- La fecha sale siempre como 2026-12-31 18:44, con la zona horaria.
+- Permisos: WARN si otros usuarios pueden abrir `~/.ssh` (por ejemplo, con permisos 755; en Windows, también si pueden leer `~/.ssh/config`). Antes salía "solo para ti" y no era cierto.
+- El informe guarda siempre la explicación completa, aunque en pantalla salga el resumen.
+- Lo que no se puede comprobar sale como SKIP y el resultado es "INCOMPLETO". Antes, una clave privada que no se podía abrir solo salía en una nota.
+- Si el script se corta a mitad de las comprobaciones, dice "no completado" y sale con 3.
+- Fechas de NIST (30 de diciembre de 2026): Ed25519 y P-256 siguen en WARN, y pasan a FAIL en 2028.
+- `sntrup761`: se sigue dando por bueno, pero el script avisa de que no es un estándar de NIST.
+- OpenSSH 10.7: probado con él; reconoce las claves de llave física ECDSA P-384 (`sk-ecdsa-sha2-nistp384@openssh.com`), y los textos dicen que `ssh-mldsa87-p384` necesita la 10.7.
+- Firma de git (Mac y Linux): una clave de firma sin cargar en el agente sale como información, con su comando, y ya no como WARN. Pasaba después de cada reinicio y no es un problema de seguridad.
+- Windows: corregido un fallo que podía cambiar el nombre del script en los comandos de los pasos por el de una de tus claves, y estropear los colores.
+
 ## 2.19.0 (2026-12-22)
 
 Mac, Linux y Windows. Revisión completa con pruebas que buscan errores.
