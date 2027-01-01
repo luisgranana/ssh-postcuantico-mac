@@ -1,5 +1,16 @@
 # Cambios
 
+## 3.1.0 (2027-01-01)
+
+Mac, Linux, Windows y router. El script sigue el [calendario de NIST](https://csrc.nist.gov/projects/crypto-transitions/timelines) del 30 de diciembre de 2026 para todas las claves.
+
+- **La explicación de cada comprobación sale por defecto.** Después van lo que hay que arreglar y los siguientes pasos. Para la salida corta de la 3.0.0: `--resumen` (`--summary`). `--detalle` sigue valiendo y hace lo mismo que `--comprobar`.
+- El script dibuja el calendario de NIST, año a año, con los tipos de clave que tienes y ML-DSA como destino.
+- La salida normal dice hasta cuándo valen tus claves: "3 x ECDSA P-384 (sin cambios hasta 2029)".
+- Claves P-384, P-521 y RSA de 3072 bits o más: WARN desde 2029 y FAIL desde 2033 (NIST da 2033 como previsto). Antes salían OK sin fecha. Ahora no cambia nada.
+- RSA de menos de 3072 bits: sigue en FAIL. La explicación dice que es un criterio de este script, más estricto que el de NIST.
+- `--json` añade `key_calendar`: por cada tipo de clave, su estado y desde qué año la desaconseja y la retira NIST.
+
 ## 3.0.0 (2026-12-31)
 
 Mac, Linux y Windows. Salida nueva, con dos bloques: cómo está tu equipo y qué hacer después.

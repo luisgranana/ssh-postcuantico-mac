@@ -53,9 +53,9 @@ You do not need to install anything else or use the administrator password.
 
 | Command | What it does | Does it change anything? |
 |---|---|---|
-| `zsh ssh-postcuantico-mac.sh --check` | Says how the Mac is and what to do next. | No |
+| `zsh ssh-postcuantico-mac.sh --check` | Says how the Mac is, explains each check and tells you what to do next. | No |
+| `zsh ssh-postcuantico-mac.sh --summary` | The same, without the explanation: each control in one line. | No |
 | `zsh ssh-postcuantico-mac.sh --remediation` | The same, with all the steps in full and their commands. | No |
-| `zsh ssh-postcuantico-mac.sh --verbose` | The same, with the explanation of each check and the history of changes. | No |
 | `zsh ssh-postcuantico-mac.sh` | Guided mode. If it can be improved, proposes the change and asks. | Only if you say yes |
 | `zsh ssh-postcuantico-mac.sh --undo` | Removes the lines that the script added. | Only if you say yes |
 | `zsh ssh-postcuantico-mac.sh --servers` | Checks the servers you type: method, keys and what to do. | No |
@@ -66,21 +66,23 @@ You do not need to install anything else or use the administrator password.
 
 Start with `--check`. The result has two blocks:
 
-- **Current state:** the most urgent thing, and each control in its group: good (OK), depends on others (EXT), information (INFO), not checked (SKIP), you should improve it (WARN) and serious (FAIL). What you must repair is at the end, with the number of its step.
+- **Current state:** the most urgent thing and the explanation of each check. Then, what you must repair, with the number of its step. With `--summary`, each control is in its group: good (OK), depends on others (EXT), information (INFO), not checked (SKIP), you should improve it (WARN) and serious (FAIL).
 - **Next steps:** what to do, in order. The first one is shown in full; the others, with `--remediation`.
 
 For automation: `--short` (six lines), `--json` and the exit code: 0 nothing to do, 1 things to improve, 2 serious problems, 3 error or something not checked.
 
-Each time you run the script, it saves the output in a text file with the version, the date and the time, in `~/Library/Logs/ssh-postcuantico` (for example, `report-20261214-163116.txt`). Only your user can read it, and it is not synced with iCloud. It also has the full explanation of `--verbose`. At the end, the script shows the file name. To not save it, add `--no-report` (`--sin-informe`): `zsh ssh-postcuantico-mac.sh --check --no-report`.
+Each time you run the script, it saves the output in a text file with the version, the date and the time, in `~/Library/Logs/ssh-postcuantico` (for example, `report-20261214-163116.txt`). Only your user can read it, and it is not synced with iCloud. It always has the explanation and all the steps in full. At the end, the script shows the file name. To not save it, add `--no-report` (`--sin-informe`): `zsh ssh-postcuantico-mac.sh --check --no-report`.
 
 In Terminal, the status shows in color: OK in green, WARN in yellow, FAIL and ERR in red. The text says the same without color. To remove the colors: `NO_COLOR=1 zsh ssh-postcuantico-mac.sh`.
 
-The script uses the macOS language (System Settings > General > Language & Region). To choose another one, add `--lang en` or `--lang es` first: `zsh ssh-postcuantico-mac.sh --lang en --check`. The Spanish option names (`--comprobar`, `--pasos`, `--detalle`, `--breve`, `--servidores`, `--claves`, `--deshacer`, `--actualizaciones`, `--ayuda`) also work.
+The script uses the macOS language (System Settings > General > Language & Region). To choose another one, add `--lang en` or `--lang es` first: `zsh ssh-postcuantico-mac.sh --lang en --check`. The Spanish option names (`--comprobar`, `--pasos`, `--resumen`, `--breve`, `--servidores`, `--claves`, `--deshacer`, `--actualizaciones`, `--ayuda`) also work.
 
 ### Example
 
+With `--summary`. Without that option, the explanation of each check also appears between the two blocks.
+
 ```
-ssh-postcuantico-mac.sh 3.0.0 (2026-12-31) | macOS 27.3.1 | OpenSSH 10.6p1
+ssh-postcuantico-mac.sh 3.1.0 (2027-01-01) | macOS 27.3.1 | OpenSSH 10.6p1
 2026-12-31 20:04 CET | Read only
 
 == CURRENT STATE: IMPROVEMENTS NEEDED (3 to improve, 7 good) ==
@@ -202,7 +204,7 @@ The script checks all the ssh programs on the Mac, because all of them read the 
 If your Mac already offers a post-quantum method first, the limit is on the server: it does not support those methods. OpenSSH supports them since version 9.0 (`sntrup761x25519-sha512`) and 9.9 (`mlkem768x25519-sha256`). See "Per-server settings".
 
 **What about SSH keys?**
-Keys identify you to the server; the key exchange protects the data of the connection. The script creates and changes no keys: step 4 of `--verbose` tells you what to do with each one and the Result gives you the commands.
+Keys identify you to the server; the key exchange protects the data of the connection. The script creates and changes no keys: step 4 of the explanation tells you what to do with each one and the Result gives you the commands.
 
 - The table of step 4 has one row per key in `~/.ssh`: its type, what to do and what you use it for (the blocks of `~/.ssh/config` that choose it, git signing, or "default" if ssh tries it on any server).
 - **Replace**: you use it and its type should change (Ed25519 and ECDSA P-256 use 256-bit curves, which the NSA asks to review; RSA below 3072 bits is weak). The next steps tell you which key to use instead, where to add it, which line to change and how to test it.
@@ -212,13 +214,25 @@ Keys identify you to the server; the key exchange protects the data of the conne
 - The new key is an ECDSA P-384 key, the temporary solution until your servers accept post-quantum ML-DSA keys. The best one is ML-DSA-87 with P-384 (`ssh-keygen -t mldsa87-p384`), the one that the NSA and ENISA ask for: it needs OpenSSH 10.7 (28 December 2026) on both sides. Another option, ML-DSA-44 with Ed25519, needs OpenSSH 10.6 on your Mac and on the server. If you have an ML-DSA-44 key and your ssh already supports ML-DSA-87, step 4 says so. `--keys` tells you which type each server accepts. Do not delete a key until the new one works.
 
 **How long are my keys good for?**
-On 30 December 2026, NIST set dates ([timelines](https://csrc.nist.gov/projects/crypto-transitions)) and the NSA asked to move quickly away from 256-bit curves ([statement](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4687735/usg-follow-up-joint-statement-on-post-quantum-cryptography/)). They bind the US administration; this script follows them to be safe.
+On 30 December 2026, NIST set dates ([timelines](https://csrc.nist.gov/projects/crypto-transitions/timelines)) and the NSA asked to move quickly away from 256-bit curves ([statement](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4687735/usg-follow-up-joint-statement-on-post-quantum-cryptography/)). They bind the US administration; this script follows them to be safe.
+
+```
+                       2027 2028 2029 2030 2031 2032 2033
+Ed25519, ECDSA P-256   ---- XXXX XXXX XXXX XXXX XXXX XXXX
+P-384, P-521, RSA (*)  ==== ==== ---- ---- ---- ---- XXXX
+ML-DSA                 ==== ==== ==== ==== ==== ==== ====
+
+==== can be used   ---- advised against   XXXX withdrawn (2033: planned)
+```
 
 | Key | NIST advises against it | NIST withdraws it | In this script |
 |---|---|---|---|
 | Ed25519, ECDSA P-256 | Now | End of 2027 | WARN; FAIL from 2028 |
-| ECDSA P-384 and P-521, RSA | From 2029 | End of 2032 (planned) | OK if RSA has 3072 bits or more |
+| ECDSA P-384 and P-521, RSA (*) | From 2029 | End of 2032 (planned) | OK; WARN from 2029 and FAIL from 2033 |
+| RSA under 2048 bits, DSA | Withdrawn before | Now | FAIL |
 | ML-DSA | No date | No date | OK |
+
+(*) NIST accepts RSA from 2048 bits; this script is stricter and asks for 3072 or more: with less, FAIL. The dates are for login and for signing: you can still verify what is already signed. The script draws this timeline with your keys.
 
 `sntrup761x25519-sha512` is post-quantum, but SNTRUP761 is not a NIST standard. The script accepts it and says so; it puts ML-KEM first if your ssh has it (OpenSSH 9.9 or later).
 
@@ -251,7 +265,7 @@ Tested on macOS 27.2.1 with OpenSSH 10.5p1 (version 2.0.0, except where noted):
 - [OpenSSH 10.0 release notes](https://www.openssh.com/txt/release-10.0)
 - [OpenSSH 10.6 release notes](https://www.openssh.com/txt/release-10.6)
 - [OpenSSH 10.7 release notes](https://www.openssh.com/txt/release-10.7)
-- [NIST: transition timelines](https://csrc.nist.gov/projects/crypto-transitions)
+- [NIST: transition timelines](https://csrc.nist.gov/projects/crypto-transitions/timelines)
 
 ## License
 

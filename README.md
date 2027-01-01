@@ -53,9 +53,9 @@ No hace falta instalar nada más ni usar la contraseña de administrador.
 
 | Orden | Qué hace | ¿Cambia algo? |
 |---|---|---|
-| `zsh ssh-postcuantico-mac.sh --comprobar` | Dice cómo está el Mac y qué hacer después. | No |
+| `zsh ssh-postcuantico-mac.sh --comprobar` | Dice cómo está el Mac, explica cada comprobación y dice qué hacer después. | No |
+| `zsh ssh-postcuantico-mac.sh --resumen` | Igual, sin la explicación: cada control en una línea. | No |
 | `zsh ssh-postcuantico-mac.sh --pasos` | Igual, con todos los pasos completos y sus comandos. | No |
-| `zsh ssh-postcuantico-mac.sh --detalle` | Igual, con la explicación de cada comprobación y el historial de cambios. | No |
 | `zsh ssh-postcuantico-mac.sh` | Modo guiado. Si se puede mejorar, propone el cambio y pide permiso. | Solo si respondes que sí |
 | `zsh ssh-postcuantico-mac.sh --deshacer` | Quita la línea que añadió el script. | Solo si respondes que sí |
 | `zsh ssh-postcuantico-mac.sh --servidores` | Comprueba los servidores que escribas: método, claves y qué hacer. | No |
@@ -66,21 +66,23 @@ No hace falta instalar nada más ni usar la contraseña de administrador.
 
 Empieza por `--comprobar`. El resultado tiene dos bloques:
 
-- **Estado actual:** lo más urgente, y cada control en su grupo: correcto (OK), depende de otros (EXT), información (INFO), sin comprobar (SKIP), conviene mejorarlo (WARN) y grave (FAIL). Lo que hay que arreglar sale al final, con el número de su paso.
+- **Estado actual:** lo más urgente y la explicación de cada comprobación. Después, lo que hay que arreglar, con el número de su paso. Con `--resumen`, cada control sale en su grupo: correcto (OK), depende de otros (EXT), información (INFO), sin comprobar (SKIP), conviene mejorarlo (WARN) y grave (FAIL).
 - **Siguientes pasos:** qué hacer, en orden. El primero sale completo; los demás, con `--pasos`.
 
 Para automatizar: `--breve` (seis líneas), `--json` y el código de salida: 0 nada que hacer, 1 cosas que mejorar, 2 problemas graves, 3 error o algo sin comprobar.
 
-Cada vez que ejecutas el script, guarda la salida en un fichero de texto con la versión, el día y la hora, en `~/Library/Logs/ssh-postcuantico` (por ejemplo, `informe-20261214-163116.txt`). Solo lo puede leer tu usuario y no se sincroniza con iCloud. Lleva también la explicación completa de `--detalle`. Al final, el script dice el nombre del fichero. Para no guardarlo, añade `--sin-informe` (`--no-report`): `zsh ssh-postcuantico-mac.sh --comprobar --sin-informe`.
+Cada vez que ejecutas el script, guarda la salida en un fichero de texto con la versión, el día y la hora, en `~/Library/Logs/ssh-postcuantico` (por ejemplo, `informe-20261214-163116.txt`). Solo lo puede leer tu usuario y no se sincroniza con iCloud. Lleva siempre la explicación y todos los pasos completos. Al final, el script dice el nombre del fichero. Para no guardarlo, añade `--sin-informe` (`--no-report`): `zsh ssh-postcuantico-mac.sh --comprobar --sin-informe`.
 
 En Terminal, el estado sale en color: OK en verde, WARN en amarillo, FAIL y ERR en rojo. El texto dice lo mismo sin color. Para quitar los colores: `NO_COLOR=1 zsh ssh-postcuantico-mac.sh`.
 
-El script usa el idioma de macOS (Ajustes del Sistema > General > Idioma y región). Para elegir otro, añade `--lang es` o `--lang en` al principio: `zsh ssh-postcuantico-mac.sh --lang en --check`. Las opciones en inglés (`--check`, `--remediation`, `--verbose`, `--short`, `--servers`, `--keys`, `--undo`, `--updates`, `--help`) también funcionan.
+El script usa el idioma de macOS (Ajustes del Sistema > General > Idioma y región). Para elegir otro, añade `--lang es` o `--lang en` al principio: `zsh ssh-postcuantico-mac.sh --lang en --check`. Las opciones en inglés (`--check`, `--remediation`, `--summary`, `--short`, `--servers`, `--keys`, `--undo`, `--updates`, `--help`) también funcionan.
 
 ### Ejemplo
 
+Con `--resumen`. Sin esa opción, entre los dos bloques sale además la explicación de cada comprobación.
+
 ```
-ssh-postcuantico-mac.sh 3.0.0 (2026-12-31) | macOS 27.3.1 | OpenSSH 10.6p1
+ssh-postcuantico-mac.sh 3.1.0 (2027-01-01) | macOS 27.3.1 | OpenSSH 10.6p1
 2026-12-31 20:04 CET | Solo lectura
 
 == ESTADO ACTUAL: HAY COSAS QUE MEJORAR (3 por mejorar, 7 correctas) ==
@@ -202,7 +204,7 @@ El script revisa todos los ssh del Mac, porque todos leen el mismo `~/.ssh/confi
 Si tu Mac ya ofrece primero un método post-cuántico, el límite está en el servidor: no admite esos métodos. OpenSSH los admite desde la versión 9.0 (`sntrup761x25519-sha512`) y 9.9 (`mlkem768x25519-sha256`).
 
 **¿Y las claves SSH?**
-Las claves sirven para identificarte ante el servidor; el intercambio de claves protege los datos de la conexión. El script no crea ni cambia claves: el paso 4 de `--detalle` te dice qué hacer con cada una y el Resultado te da los comandos.
+Las claves sirven para identificarte ante el servidor; el intercambio de claves protege los datos de la conexión. El script no crea ni cambia claves: el paso 4 de la explicación te dice qué hacer con cada una y el Resultado te da los comandos.
 
 - La tabla del paso 4 tiene una fila por clave de `~/.ssh`: su tipo, qué hacer y para qué la usas (los bloques de `~/.ssh/config` que la eligen, la firma de git, o "por defecto" si ssh la prueba en cualquier servidor).
 - **Sustituir**: la usas y es de un tipo que conviene cambiar (Ed25519 y ECDSA P-256 usan curvas de 256 bits, que la NSA pide revisar; RSA de menos de 3072 bits es débil). Los siguientes pasos dicen qué clave usar en su lugar, dónde añadirla, qué línea cambiar y cómo probarla.
@@ -212,13 +214,25 @@ Las claves sirven para identificarte ante el servidor; el intercambio de claves 
 - La clave nueva es una ECDSA P-384, la solución temporal hasta que tus servidores acepten claves post-cuánticas ML-DSA. La mejor es ML-DSA-87 con P-384 (`ssh-keygen -t mldsa87-p384`), la que piden la NSA y ENISA: necesita OpenSSH 10.7 (28 de diciembre de 2026) en los dos lados. Otra opción, ML-DSA-44 con Ed25519, necesita OpenSSH 10.6 en tu Mac y en el servidor. Si tienes una ML-DSA-44 y tu ssh ya admite ML-DSA-87, el paso 4 lo dice. `--claves` te dice qué tipo acepta cada servidor. No borres una clave hasta que la nueva funcione.
 
 **¿Hasta cuándo sirven mis claves?**
-El 30 de diciembre de 2026, NIST puso fechas ([calendario](https://csrc.nist.gov/projects/crypto-transitions)) y la NSA pidió migrar rápido las curvas de 256 bits ([comunicado](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4687735/usg-follow-up-joint-statement-on-post-quantum-cryptography/)). Obligan a la administración de EE. UU.; este script las sigue por prudencia.
+El 30 de diciembre de 2026, NIST puso fechas ([calendario](https://csrc.nist.gov/projects/crypto-transitions/timelines)) y la NSA pidió migrar rápido las curvas de 256 bits ([comunicado](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4687735/usg-follow-up-joint-statement-on-post-quantum-cryptography/)). Obligan a la administración de EE. UU.; este script las sigue por prudencia.
+
+```
+                       2027 2028 2029 2030 2031 2032 2033
+Ed25519, ECDSA P-256   ---- XXXX XXXX XXXX XXXX XXXX XXXX
+P-384, P-521, RSA (*)  ==== ==== ---- ---- ---- ---- XXXX
+ML-DSA                 ==== ==== ==== ==== ==== ==== ====
+
+==== se puede usar   ---- desaconsejada   XXXX retirada (2033: previsto)
+```
 
 | Clave | NIST la desaconseja | NIST la retira | En este script |
 |---|---|---|---|
 | Ed25519, ECDSA P-256 | Ya | Al acabar 2027 | WARN; FAIL desde 2028 |
-| ECDSA P-384 y P-521, RSA | Desde 2029 | Al acabar 2032 (previsto) | OK si RSA tiene 3072 bits o más |
+| ECDSA P-384 y P-521, RSA (*) | Desde 2029 | Al acabar 2032 (previsto) | OK; WARN desde 2029 y FAIL desde 2033 |
+| RSA de menos de 2048 bits, DSA | Retiradas antes | Ya | FAIL |
 | ML-DSA | Sin fecha | Sin fecha | OK |
+
+(*) NIST admite RSA desde 2048 bits; este script es más estricto y pide 3072 o más: con menos, FAIL. Las fechas son para iniciar sesión y firmar: lo que ya está firmado se puede seguir verificando. El script dibuja este calendario con tus claves.
 
 `sntrup761x25519-sha512` es post-cuántico, pero SNTRUP761 no es un estándar de NIST. El script lo da por bueno y lo dice; pone antes ML-KEM si tu ssh lo tiene (OpenSSH 9.9 o posterior).
 
@@ -251,7 +265,7 @@ Probado en macOS 27.2.1 con OpenSSH 10.5p1 (versión 2.0.0, salvo donde se indic
 - [Notas de OpenSSH 10.0](https://www.openssh.com/txt/release-10.0)
 - [Notas de OpenSSH 10.6](https://www.openssh.com/txt/release-10.6)
 - [Notas de OpenSSH 10.7](https://www.openssh.com/txt/release-10.7)
-- [NIST: calendario de transición](https://csrc.nist.gov/projects/crypto-transitions)
+- [NIST: calendario de transición](https://csrc.nist.gov/projects/crypto-transitions/timelines)
 
 ## Licencia
 

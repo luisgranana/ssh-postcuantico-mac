@@ -1,5 +1,5 @@
 #!/bin/zsh
-# ssh-postcuantico-mac.sh, versión 3.0.0 (31 de diciembre de 2026)
+# ssh-postcuantico-mac.sh, versión 3.1.0 (1 de enero de 2027)
 #
 # QUÉ HACE
 #   Revisa cómo protege tu Mac las conexiones SSH: las que usan, por ejemplo, git
@@ -29,9 +29,10 @@
 #       permiso.
 #   zsh ssh-postcuantico-mac.sh --comprobar
 #       Solo lectura. Dice cómo está el Mac y qué hacer después.
+#       También explica cada comprobación y dice los cambios que ha hecho.
 #       Otras formas de verlo, también de solo lectura:
+#       --resumen  sin la explicación: cada control en una línea
 #       --pasos    todos los pasos completos, con sus comandos
-#       --detalle  la explicación de cada comprobación y el historial de cambios
 #       --breve    seis líneas
 #       --json     resultado estructurado, para automatizar
 #   zsh ssh-postcuantico-mac.sh --servidores
@@ -78,10 +79,11 @@
 #   error, o algo sin comprobar.
 #   Criterio: el más estricto de la NSA, NIST y ENISA. NIST (30 de diciembre de
 #   2026) desaconseja ya las claves Ed25519 y P-256 y las retira al acabar 2027:
-#   salen WARN, y FAIL desde 2028. P-384 y RSA, desaconsejadas desde 2029.
+#   salen WARN, y FAIL desde 2028. P-384, P-521 y RSA, desaconsejadas desde 2029
+#   (WARN) y retiradas desde 2033 (FAIL; NIST lo da como previsto).
 #   sntrup761 es post-cuántico, pero no es un estándar de NIST; ML-KEM, sí.
 #
-# QUÉ SIGNIFICA CADA PASO DE --detalle
+# QUÉ SIGNIFICA CADA PASO
 #   1. Mac: versión de macOS, programas ssh y métodos post-cuánticos que admite
 #      cada uno. Si hay varios ssh (por ejemplo, uno de Homebrew), se revisan
 #      todos, porque todos leen tu ~/.ssh/config. OpenSSH admite
@@ -114,7 +116,7 @@
 #      permisos de ~/.ssh, las claves privadas sin contraseña o con el formato
 #      antiguo, y si este Mac acepta conexiones SSH (Sesión remota). Nunca muestra
 #      ni guarda el contenido de una clave privada.
-#   5. Historial (solo con --detalle): cada cambio que este script hizo con tu
+#   5. Historial (solo con --comprobar): cada cambio que este script hizo con tu
 #      permiso (aplicar o deshacer la mejora), con el primer método antes y
 #      después, y la copia que guardó. Si después cambiaste ~/.ssh/config a mano
 #      (o lo cambió otro programa), dice cuántas líneas.
@@ -181,7 +183,7 @@
 #   https://github.com/luisgranana/ssh-postcuantico-mac
 
 # ==== ENGLISH HELP ====
-# ssh-postcuantico-mac.sh, version 3.0.0 (31 December 2026)
+# ssh-postcuantico-mac.sh, version 3.1.0 (1 January 2027)
 #
 # WHAT IT DOES
 #   Checks how your Mac protects SSH connections: those used, for example, by git
@@ -213,9 +215,10 @@
 #       and asks.
 #   zsh ssh-postcuantico-mac.sh --check
 #       Read only. Says how the Mac is and what to do next.
+#       It also explains each check and tells you the changes that it made.
 #       Other ways to see it, also read only:
+#       --summary      without the explanation: each control in one line
 #       --remediation  all the steps in full, with their commands
-#       --verbose      the explanation of each check and the history of changes
 #       --short        six lines
 #       --json         structured result, for automation
 #   zsh ssh-postcuantico-mac.sh --servers
@@ -264,10 +267,11 @@
 #   or something not checked.
 #   Criterion: the stricter of the NSA, NIST and ENISA. NIST (30 December 2026)
 #   already advises against Ed25519 and P-256 keys and withdraws them at the end
-#   of 2027: they are WARN, and FAIL from 2028. P-384 and RSA, advised against
-#   from 2029. sntrup761 is post-quantum, but not a NIST standard; ML-KEM is.
+#   of 2027: they are WARN, and FAIL from 2028. P-384, P-521 and RSA, advised
+#   against from 2029 (WARN) and withdrawn from 2033 (FAIL; NIST says planned).
+#   sntrup761 is post-quantum, but not a NIST standard; ML-KEM is.
 #
-# WHAT EACH STEP OF --verbose MEANS
+# WHAT EACH STEP MEANS
 #   1. Mac: macOS version, ssh programs and the post-quantum methods each one
 #      supports. If there are several ssh programs (for example, one from
 #      Homebrew), all of them are checked, because all of them read your
@@ -300,7 +304,7 @@
 #      ~/.ssh, the private keys without a passphrase or in the old format, and
 #      if this Mac accepts SSH connections (Remote Login). It never shows or saves
 #      the content of a private key.
-#   5. History (only with --verbose): each change that this script made with your
+#   5. History (only with --check): each change that this script made with your
 #      permission (apply or undo the improvement), with the first method before
 #      and after, and the copy that it saved. If you then changed ~/.ssh/config
 #      by hand (or another program changed it), it says how many lines.
@@ -383,8 +387,8 @@ emulate zsh
 setopt no_unset pipe_fail
 
 readonly SCRIPT=${0:A}
-readonly VERSION='3.0.0'
-readonly FECHA_VERSION='2026-12-31'   # fecha de publicación de esta versión (AAAA-MM-DD)
+readonly VERSION='3.1.0'
+readonly FECHA_VERSION='2027-01-01'   # fecha de publicación de esta versión (AAAA-MM-DD)
 fecha_version() { printf '%s' "$FECHA_VERSION"; }
 
 # Marcas que deja en ~/.ssh/config (no cambiar: así se reconocen instalaciones anteriores)
@@ -441,11 +445,12 @@ readonly IDIOMA
 L() { if [[ $IDIOMA == en ]]; then print -r -- "$2"; else print -r -- "$1"; fi }   # L "español" "English"
 
 # Opciones en español y en inglés; internamente se usan los nombres en español.
-modo=${1:-guiado}; FORMATO=estandar
+modo=${1:-guiado}; FORMATO=detalle
 case $modo in
   --help|-h)        modo=--ayuda ;;
   --check)          modo=--comprobar ;;
   --detalle|--verbose)   modo=--comprobar; FORMATO=detalle ;;
+  --resumen|--summary)   modo=--comprobar; FORMATO=resumen ;;
   --pasos|--remediation) modo=--comprobar; FORMATO=pasos ;;
   --breve|--short)  modo=--comprobar; FORMATO=breve ;;
   --json)           modo=--comprobar; FORMATO=json ;;
@@ -683,6 +688,11 @@ grupos() {   # lo que hay que arreglar va al final, junto a los siguientes pasos
   grupo WARN "$(L 'Conviene mejorarlo' 'You should improve it')"
   grupo FAIL "$(L 'Grave: corrígelo ya' 'Serious: fix it now')"
 }
+grupos_mal() {   # después de la explicación: solo lo que hay que arreglar, junto a los pasos
+  grupo SKIP "$(L 'Sin comprobar' 'Not checked')"
+  grupo WARN "$(L 'Conviene mejorarlo' 'You should improve it')"
+  grupo FAIL "$(L 'Grave: corrígelo ya' 'Serious: fix it now')"
+}
 texto_paso() {   # las líneas de un paso; los comandos no se parten
   local l
   while IFS= read -r l; do
@@ -699,7 +709,8 @@ bloque_pasos() {   # bloque_pasos primero|todos|ninguno: qué pasos salen comple
   if (( n == 0 && N_SKIP )); then
     titulo "$(L 'SIGUIENTES PASOS (1)' 'NEXT STEPS (1)')"
     di "$(L 'Paso 1: Mira por qué hay controles sin comprobar.' 'Step 1: See why some controls were not checked.')"
-    printf '         %s\n' "zsh ${SCRIPT:t} $(L --detalle --verbose)"
+    if [[ $FORMATO == detalle ]]; then di "$(L 'El motivo está en la explicación de arriba.' 'The reason is in the explanation above.')"
+    else printf '         %s\n' "zsh ${SCRIPT:t} $(L --detalle --verbose)"; fi
     return 0
   elif (( n == 0 )); then
     titulo "$(L 'SIGUIENTES PASOS: ninguno' 'NEXT STEPS: none')"
@@ -755,6 +766,11 @@ salida_json() {
     k=''; [[ $(campo 2 "$x") == FAIL || $(campo 2 "$x") == WARN ]] && k=$(num_paso "$(campo 1 "$x")")
     printf '%s\n    {"topic": %s, "state": %s, "label": %s, "value": %s, "step": %s}' "$s" "$(json_txt "$(campo 1 "$x")")" "$(json_txt "$(campo 2 "$x")")" "$(json_txt "$(campo 3 "$x")")" "$(json_txt "$(campo 4 "$x")")" "${k:-null}"; s=,
   done
+  printf '\n  ],\n  "key_calendar": ['; s=''
+  for x in "${CAL[@]}"; do
+    cal_fechas "${x#*"|"}" || continue
+    printf '%s\n    {"type": %s, "count": %s, "nist_status": "%s", "deprecated_from": %s, "disallowed_from": %s}' "$s" "$(json_txt "${x#*"|"}")" "${x%%"|"*}" "$(cal_estado "$ANO")" "$CAL_D" "$CAL_X"; s=,
+  done
   printf '\n  ],\n  "steps": ['; s=''
   for x in "${PASOS[@]}"; do
     printf '%s\n    {"topic": %s, "title": %s, "text": %s}' "$s" "$(json_txt "$(campo 1 "$x")")" "$(json_txt "$(campo 3 "$x")")" "$(json_txt "$(campo 4 "$x")")"; s=,
@@ -768,9 +784,10 @@ DESVIADA=0
 desviar_salida() { exec 3>&1 1> "$TMPD/detalle"; DESVIADA=1; }
 volver_salida() { (( DESVIADA )) || return 0; exec 1>&3 3>&-; DESVIADA=0; }
 detalle_al_informe() {   # el proceso que guarda el informe añade este fichero al final
-  [[ -n ${_SSHPQ_INFORME:-} && -f $_SSHPQ_INFORME && $FORMATO != detalle ]] || return 0
+  [[ -n ${_SSHPQ_INFORME:-} && -f $_SSHPQ_INFORME ]] || return 0
+  [[ $FORMATO == detalle && ${#PASOS[@]} -lt 2 ]] && return 0
   ( umask 077
-    { titulo "$(L DETALLE DETAIL)"; cat -- "$TMPD/detalle"; bloque_pasos todos; } > "$_SSHPQ_INFORME.detalle" ) 2>/dev/null
+    { [[ $FORMATO == detalle ]] || { titulo "$(L DETALLE DETAIL)"; cat -- "$TMPD/detalle"; }; bloque_pasos todos; } > "$_SSHPQ_INFORME.detalle" ) 2>/dev/null
   return 0
 }
 
@@ -1260,10 +1277,88 @@ paso_origen() {
 
 # ---------- 4. Claves SSH ----------
 
-# NIST (30 de diciembre de 2026): P-256 y Ed25519, desaconsejadas ya y no permitidas después
-# del 31 de diciembre de 2027; P-384, P-521 y RSA, desaconsejadas después del 31 de
-# diciembre de 2028. https://csrc.nist.gov/projects/crypto-transitions
-SIN_256=0; [[ $(date +%Y) > 2027 ]] && SIN_256=1
+# Calendario de NIST (30 de diciembre de 2026) para firmar o crear claves nuevas:
+# https://csrc.nist.gov/projects/crypto-transitions/timelines
+#   P-256 y Ed25519: desaconsejadas ya; retiradas desde 2028.
+#   P-384, P-521 y RSA de 2048 bits o más: desaconsejadas desde 2029; retiradas desde 2033
+#   (previsto). Este script es más estricto con RSA: pide 3072 bits o más.
+#   ML-DSA: sin fecha. Un híbrido vale si una de sus dos partes está aprobada.
+ANO=$(date +%Y); [[ $ANO == 2[0-9][0-9][0-9] ]] || ANO=2027
+(( ANO < 2026 )) && ANO=2026        # reloj del equipo atrasado
+SIN_256=0; (( ANO > 2027 )) && SIN_256=1
+SIN_384=0; (( ANO > 2028 )) && SIN_384=1; (( ANO > 2032 )) && SIN_384=2
+CAL=()                              # "cuántas|tipo" de las claves de ~/.ssh
+CAL_D=null; CAL_X=null              # desaconsejada desde, retirada desde (null: sin fecha)
+cal_fechas() {   # cal_fechas tipo -> CAL_D y CAL_X; falla si NIST no da fechas para ese tipo
+  CAL_D=null; CAL_X=null
+  case $1 in
+    Ed25519*|'ECDSA P-256'*) CAL_D=2026; CAL_X=2028 ;;
+    'ECDSA P-384'*|'ECDSA P-521'*) CAL_D=2029; CAL_X=2033 ;;
+    'RSA '[0-9]*) if (( ${1#RSA } >= 2048 )); then CAL_D=2029; CAL_X=2033; else CAL_X=2026; fi ;;
+    DSA*) CAL_X=2026 ;;             # retiradas antes de este calendario
+    'ML-DSA exp.') return 1 ;;
+    ML-DSA*) ;;
+    *) return 1 ;;
+  esac
+}
+cal_estado() {   # cal_estado año: estado ese año, con las fechas de cal_fechas
+  if [[ $CAL_X != null ]] && (( $1 >= CAL_X )); then printf disallowed
+  elif [[ $CAL_D != null ]] && (( $1 >= CAL_D )); then printf deprecated
+  else printf acceptable; fi
+}
+cal_plazo() {   # " (sin cambios hasta 2029)", si alguna clave correcta tiene fecha
+  (( SIN_384 )) && return 0
+  local x
+  for x in "${CAL[@]}"; do
+    cal_fechas "${x#*"|"}" && [[ $CAL_D == 2029 ]] && { L ' (sin cambios hasta 2029)' ' (no change until 2029)'; return 0; }
+  done
+  return 0
+}
+dibuja_calendario() {   # el gráfico de NIST, solo con los tipos de clave de ~/.ssh
+  local x a fila filas='' fin=2033 cab sig='' pq=0 corta=0 b
+  (( ANO > fin )) && fin=$ANO
+  for x in "${CAL[@]}" "0|ML-DSA"; do
+    cal_fechas "${x#*"|"}" || continue
+    b=${x#*"|"}; [[ $b == ML-DSA-* ]] && pq=1
+    if [[ $b == ML-DSA ]]; then (( pq )) && continue; else b="$b (${x%%"|"*})"; fi
+    case $b in 'RSA '*) a=${x#*"|RSA "}; (( a >= 2048 && a < 3072 )) && corta=1 ;; esac
+    fila=$(printf '%-18s' "$b"); a=$ANO
+    while (( a <= fin )); do
+      case $(cal_estado "$a") in acceptable) fila="$fila $(color_est OK '====')" ;; deprecated) fila="$fila $(color_est WARN '----')" ;; *) fila="$fila $(color_est FAIL XXXX)" ;; esac
+      a=$(( a + 1 ))
+    done
+    for a in "$CAL_D" "$CAL_X"; do
+      [[ $a != null ]] && (( a > ANO )) && { [[ -z $sig ]] || (( a < sig )); } && sig=$a
+    done
+    filas="$filas     $fila"$'\n'
+  done
+  cab=$(printf '%-18s' "$(L Clave Key)"); a=$ANO
+  while (( a <= fin )); do cab="$cab $a"; a=$(( a + 1 )); done
+  printf '\n'
+  d2 'Tus claves en el calendario de NIST (30 de diciembre de 2026):' 'Your keys in the NIST timeline (30 December 2026):'
+  printf '     %s\n%s     %18s %s\n' "$cab" "$filas" '' "$(L hoy now)"
+  printf '     %s %s   %s %s   %s %s\n' "$(color_est OK '====')" "$(L 'se puede usar' 'can be used')" "$(color_est WARN '----')" "$(L desaconsejada 'advised against')" "$(color_est FAIL XXXX)" "$(L 'retirada (2033: previsto)' 'withdrawn (2033: planned)')"
+  case $sig in
+    2028) d2 'Siguiente cambio: en 2028, NIST retira Ed25519 y P-256. Cámbialas antes.' 'Next change: in 2028, NIST withdraws Ed25519 and P-256. Replace them before.' ;;
+    2029) d2 'Siguiente cambio: en 2029, NIST desaconseja P-384, P-521 y RSA. Pasa a ML-DSA cuando tus servidores la acepten.' 'Next change: in 2029, NIST advises against P-384, P-521 and RSA. Change to ML-DSA when your servers accept it.' ;;
+    2033) d2 'Siguiente cambio: en 2033, NIST prevé retirar P-384, P-521 y RSA. Pasa a ML-DSA antes.' 'Next change: in 2033, NIST plans to withdraw P-384, P-521 and RSA. Change to ML-DSA before.' ;;
+  esac
+  d2 'Las fechas son para iniciar sesión y firmar. Lo que ya está firmado se puede seguir verificando.' 'The dates are for login and for signing. You can still verify what is already signed.'
+  (( corta )) && d2 'RSA de menos de 3072 bits: NIST la admite hasta acabar 2028, pero este script es más estricto y pide cambiarla ya.' 'RSA under 3072 bits: NIST accepts it until the end of 2028, but this script is stricter and asks you to replace it now.'
+  return 0
+}
+renovar_claves() {   # claves P-384, P-521 o RSA cuando NIST las desaconseja (2029) o las retira (2033)
+  local e=WARN p=66 x l=''
+  (( SIN_384 > 1 )) && { e=FAIL; p=17; }
+  for x in "$@"; do l="${l:+$l, }$x"; done
+  if [[ $e == WARN ]]; then
+    control renovar WARN "$(L 'Claves a renovar' 'Keys to renew')" "$l" "$(L 'Tienes claves de un tipo que NIST desaconseja desde 2029.' 'You have keys of a type that NIST advises against from 2029.')"
+  else
+    control renovar FAIL "$(L 'Claves a renovar' 'Keys to renew')" "$l" "$(L 'Tienes claves de un tipo que NIST retira desde 2033.' 'You have keys of a type that NIST withdraws from 2033.')"
+  fi
+  paso renovar $p "$(L 'Cambia tus claves P-384, P-521 y RSA por claves ML-DSA-87.' 'Replace your P-384, P-521 and RSA keys with ML-DSA-87 keys.')" \
+    "$(L 'Necesitas OpenSSH 10.7 o posterior en tu equipo y en cada servidor. Crea la clave nueva y no borres la antigua hasta que la nueva funcione:' 'You need OpenSSH 10.7 or later on your computer and on each server. Create the new key, and do not delete the old key until the new key works:')"$'\n'"> ssh-keygen -t mldsa87-p384 -f ~/.ssh/id_mldsa87"
+}
 
 # Tipo de una clave pública: solo se lee el primer campo (el tipo). El comentario, que
 # suele llevar un correo, no se lee ni se muestra.
@@ -1380,7 +1475,7 @@ paso_claves() {
   local -a F=() N=() T=() E=() A=() U=()
   local -i ancho=5 i bien=0 cambiar=0 hay_def=0
   local def=$(L 'por defecto' 'default') firma=$(L 'firma de git' 'git signing')
-  local -a r_ok=() r_warn=() r_fail=() r_otras=()
+  local -a r_ok=() r_warn=() r_fail=() r_cal=() r_otras=()
   firma_pub; usos_claves
   for f in "$DIR_SSH"/*.pub(N.); do
     [[ ${f:t} == *-cert.pub ]] && continue   # un certificado va con su clave
@@ -1391,13 +1486,14 @@ paso_claves() {
     if [[ ${f:t} == id_(rsa|ecdsa|ecdsa_sk|ed25519|ed25519_sk|dsa).pub ]]; then uso+="${uso:+, }$def"; hay_def=1; fi
     acc='-'
     case $CL_NIVEL in
-      temporal|pq) e=OK; bien+=1 ;;
+      pq) e=OK; bien+=1 ;;
+      temporal) case $SIN_384 in 0) e=OK; bien+=1 ;; 1) e=WARN; acc=$(L Renovar Renew) ;; *) e=FAIL; acc=$(L Renovar Renew) ;; esac ;;
       revisar) if (( SIN_256 )); then e=FAIL; else e=WARN; fi ;;
       experimental) e=WARN ;;
       debil) e=FAIL ;;
       *) e='' ;;
     esac
-    if [[ $e == (WARN|FAIL) ]]; then
+    if [[ $e == (WARN|FAIL) && $CL_NIVEL != temporal ]]; then
       cambiar+=1
       if [[ -n ${USO_HOSTS[$f]-} || ( -n $FIRMA_PUB && $f == $FIRMA_PUB ) ]]; then acc=$(L Sustituir Replace)
       elif [[ $uso == *$def* ]]; then acc=$(L Revisar Check)
@@ -1406,8 +1502,9 @@ paso_claves() {
     F+=("$f"); N+=("$nom"); T+=("$(tipo_corto)"); E+=("$e"); A+=("$acc"); U+=("${uso:-$(L "no está en ~/.ssh/config" "not in ~/.ssh/config")}")
     case $e in
       OK) r_ok+=("$(tipo_corto)") ;;
-      WARN) r_warn+=("$nom ($(tipo_corto))") ;;
-      FAIL) r_fail+=("$nom ($(tipo_corto))") ;;
+      WARN|FAIL) if [[ $CL_NIVEL == temporal ]]; then r_cal+=("$nom ($(tipo_corto))")
+        elif [[ $e == WARN ]]; then r_warn+=("$nom ($(tipo_corto))")
+        else r_fail+=("$nom ($(tipo_corto))"); fi ;;
       *) r_otras+=("$nom") ;;
     esac
     (( ${#nom} > ancho )) && ancho=${#nom}
@@ -1417,9 +1514,11 @@ paso_claves() {
     control claves INFO "$(L 'Claves SSH' 'SSH keys')" "$(L 'Ninguna en ~/.ssh' 'None in ~/.ssh')"
     return 0
   fi
+  CAL=(); (( ${#T[@]} )) && while read -r i nom; do CAL+=("$i|$nom"); done <<< "$(printf '%s\n' "${T[@]}" | sort | uniq -c)"
   (( ${#r_fail} )) && control claves FAIL "$(L 'Claves a cambiar' 'Keys to replace')" "$(L "${(j:, :)r_fail}" "${(j:, :)r_fail}")" "$(L 'Tienes claves débiles, o que NIST ya ha retirado.' 'You have weak keys, or keys that NIST has withdrawn.')"
   (( ${#r_warn} )) && control claves WARN "$(L 'Claves a cambiar' 'Keys to replace')" "$(L "${(j:, :)r_warn}" "${(j:, :)r_warn}")" "$(L 'Tienes claves de un tipo que NIST desaconseja y retira al acabar 2027.' 'You have keys of a type that NIST advises against and withdraws at the end of 2027.')"
-  (( ${#r_ok} )) && control claves OK "$(L 'Claves SSH' 'SSH keys')" "$(printf '%s\n' "${r_ok[@]}" | sort | uniq -c | awk '{ n = $1; $1 = ""; s = s (s == "" ? "" : ", ") n " x" $0 } END { print s }')"
+  (( ${#r_cal[@]} )) && renovar_claves "${r_cal[@]}"
+  (( ${#r_ok} )) && control claves OK "$(L 'Claves SSH' 'SSH keys')" "$(printf '%s\n' "${r_ok[@]}" | sort | uniq -c | awk '{ n = $1; $1 = ""; s = s (s == "" ? "" : ", ") n " x" $0 } END { print s }')$(cal_plazo)"
   (( ${#r_otras} )) && control claves INFO "$(L 'Claves SSH' 'SSH keys')" "$(L "De un tipo que este script no conoce: ${(j:, :)r_otras}" "Of a type that this script does not know: ${(j:, :)r_otras}")"
   d2 "Objetivo: claves ECDSA P-384 ahora. ML-DSA cuando tus servidores las acepten. NIST retira Ed25519 y P-256 al acabar 2027, y desaconseja P-384 y RSA desde 2029." \
      "Goal: ECDSA P-384 keys now. ML-DSA when your servers accept them. NIST withdraws Ed25519 and P-256 at the end of 2027, and advises against P-384 and RSA from 2029."
@@ -1434,6 +1533,8 @@ paso_claves() {
     d2 "Por defecto: ssh prueba la clave en los servidores que no tienen una clave elegida en ~/.ssh/config." \
        "Default: ssh tries the key on servers that have no key chosen in ~/.ssh/config."
   fi
+
+  dibuja_calendario
 
   # ML-DSA-44 con Ed25519 vale, pero ML-DSA-87 con P-384 es más fuerte (NSA y ENISA). Se
   # avisa solo si algún ssh del equipo ya la admite.
@@ -1456,7 +1557,7 @@ paso_claves() {
   local crear='' t tipo_dest=''
   for t in 'ECDSA P-384' 'ECDSA P-521' 'RSA'; do
     for (( i = 1; i <= ${#F}; i++ )); do
-      [[ ${E[i]} == OK && ${T[i]} == $t* ]] && { CLAVE_DESTINO="~/.ssh/${N[i]}"; tipo_dest=${T[i]}; break 2 }
+      [[ ${E[i]} == (OK|WARN) && ${T[i]} == $t* ]] && { CLAVE_DESTINO="~/.ssh/${N[i]}"; tipo_dest=${T[i]}; break 2 }
     done
   done
   if [[ -z $CLAVE_DESTINO ]]; then
@@ -3150,7 +3251,7 @@ evaluar
 
 if [[ $modo == guiado ]] && (( PUEDE_MEJORAR )); then
   bloque_estado
-  grupos
+  if [[ $FORMATO == detalle ]]; then cat -- "$TMPD/detalle"; grupos_mal; else grupos; fi
   rc=0
   aplicar || rc=$?
   if (( rc == 0 )); then
@@ -3170,7 +3271,7 @@ fi
 case $FORMATO in
   json) salida_json ;;
   breve) salida_breve ;;
-  detalle) bloque_estado; cat -- "$TMPD/detalle"; bloque_pasos ninguno ;;
+  detalle) bloque_estado; cat -- "$TMPD/detalle"; grupos_mal; bloque_pasos primero ;;
   pasos) bloque_estado; bloque_pasos todos ;;
   *) bloque_estado; grupos; bloque_pasos primero ;;
 esac
