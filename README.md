@@ -236,6 +236,13 @@ ML-DSA                 ==== ==== ==== ==== ==== ==== ====
 
 `sntrup761x25519-sha512` es post-cuántico, pero SNTRUP761 no es un estándar de NIST. El script lo da por bueno y lo dice; pone antes ML-KEM si tu ssh lo tiene (OpenSSH 9.9 o posterior).
 
+**¿Por qué no usar RSA-4096 y olvidarse?**
+Puedes: el script da por buenas las claves RSA de 3072 bits o más, y NIST les pone las mismas fechas que a ECDSA P-384. Es una opción razonable si no te fías de las constantes de las curvas P-256, P-384 y P-521, que salen de semillas de la NSA sin explicar (no se conoce ninguna puerta trasera). Para crear una: `ssh-keygen -t rsa -b 4096`.
+
+- El script propone P-384 porque ofrece más seguridad (192 bits, frente a unos 140 de RSA-4096) con claves y firmas más pequeñas.
+- Ninguna de las dos resiste a un ordenador cuántico capaz de ejecutar el ataque: una clave RSA más larga lo encarece, pero no lo evita. Para eso está ML-DSA.
+- Una clave RSA no sustituye al intercambio de claves post-cuántico. La clave te identifica; el intercambio protege los datos, que alguien puede grabar hoy para descifrarlos más adelante. Aplica la mejora también si usas RSA.
+
 **¿Por qué AES-256-GCM y no ChaCha20-Poly1305?**
 ChaCha20-Poly1305 no tiene ningún ataque publicado. Pero ENISA recomienda AES-256 con GCM y no incluye ChaCha20 en su lista, y la NSA (CNSA 2.0) pide AES-256-GCM. El script sigue el criterio más estricto. ChaCha20 sigue disponible para los servidores que no admiten AES-256-GCM.
 
