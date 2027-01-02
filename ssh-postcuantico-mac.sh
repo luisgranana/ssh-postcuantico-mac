@@ -1,5 +1,5 @@
 #!/bin/zsh
-# ssh-postcuantico-mac.sh, versión 3.1.0 (1 de enero de 2027)
+# ssh-postcuantico-mac.sh, versión 3.1.1 (2 de enero de 2027)
 #
 # QUÉ HACE
 #   Revisa cómo protege tu Mac las conexiones SSH: las que usan, por ejemplo, git
@@ -183,7 +183,7 @@
 #   https://github.com/luisgranana/ssh-postcuantico-mac
 
 # ==== ENGLISH HELP ====
-# ssh-postcuantico-mac.sh, version 3.1.0 (1 January 2027)
+# ssh-postcuantico-mac.sh, version 3.1.1 (2 January 2027)
 #
 # WHAT IT DOES
 #   Checks how your Mac protects SSH connections: those used, for example, by git
@@ -387,8 +387,8 @@ emulate zsh
 setopt no_unset pipe_fail
 
 readonly SCRIPT=${0:A}
-readonly VERSION='3.1.0'
-readonly FECHA_VERSION='2027-01-01'   # fecha de publicación de esta versión (AAAA-MM-DD)
+readonly VERSION='3.1.1'
+readonly FECHA_VERSION='2027-01-02'   # fecha de publicación de esta versión (AAAA-MM-DD)
 fecha_version() { printf '%s' "$FECHA_VERSION"; }
 
 # Marcas que deja en ~/.ssh/config (no cambiar: así se reconocen instalaciones anteriores)
@@ -1510,8 +1510,8 @@ paso_claves() {
     (( ${#nom} > ancho )) && ancho=${#nom}
   done
   if (( ${#F} == 0 )); then
-    d2 "No hay claves SSH en ~/.ssh." "There are no SSH keys in ~/.ssh."
-    control claves INFO "$(L 'Claves SSH' 'SSH keys')" "$(L 'Ninguna en ~/.ssh' 'None in ~/.ssh')"
+    d2 "No hay claves públicas (.pub) en ~/.ssh." "There are no public keys (.pub) in ~/.ssh."
+    control claves INFO "$(L 'Claves SSH' 'SSH keys')" "$(L 'Ningún .pub en ~/.ssh' 'No .pub in ~/.ssh')"
     return 0
   fi
   CAL=(); (( ${#T[@]} )) && while read -r i nom; do CAL+=("$i|$nom"); done <<< "$(printf '%s\n' "${T[@]}" | sort | uniq -c)"
@@ -2173,6 +2173,21 @@ revisar_ajustes() {
   fi
   (( ${#nocomp} )) && d2 "     Sin comprobar (ssh-keygen no las puede abrir): ${(j:, :)nocomp}." "     Not checked (ssh-keygen cannot open them): ${(j:, :)nocomp}."
   (( ${#nocomp} )) && control sin-abrir SKIP "$(L 'Claves privadas' 'Private keys')" "$(L "No se pueden abrir: ${(j:, :)nocomp}" "They cannot be opened: ${(j:, :)nocomp}")"
+
+  # Claves privadas sin su .pub (o con uno vacío): el tipo se lee del .pub, así que no salen
+  # en la tabla ni en el calendario. Las que ssh-keygen no puede abrir ya están dichas arriba.
+  local -a spub=(); local cpub='' z
+  for x in $privs; do
+    clasificar_pub "$x.pub" && continue
+    z=$(nombre_clave "$x")
+    [[ $'\n'"$(printf '%s\n' "${nocomp[@]}")"$'\n' == *$'\n'"$z"$'\n'* ]] && continue
+    spub+=("$z"); cpub+=$'\n'"> ssh-keygen -y -f $(ruta_cmd "$x") > $(ruta_cmd "$x.pub") || rm $(ruta_cmd "$x.pub")"
+  done
+  if (( ${#spub[@]} )); then
+    est WARN "$(L "Claves sin su fichero .pub: ${(j:, :)spub}. El script lee el tipo en el .pub: no sabe si son débiles, y no salen en la tabla ni en el calendario." "Keys without their .pub file: ${(j:, :)spub}. The script reads the type in the .pub: it does not know if they are weak, and they are not in the table or in the timeline.")"
+    control sinpub WARN "$(L 'Claves sin .pub' 'Keys without .pub')" "$(L "No se sabe su tipo: ${(j:, :)spub}" "Unknown type: ${(j:, :)spub}")" "$(L 'Tienes claves de las que no se sabe el tipo: podrían ser débiles.' 'You have keys of an unknown type: they could be weak.')"
+    paso sinpub 58 "$(L 'Crea el fichero .pub de las claves que no lo tienen.' 'Create the .pub file of the keys that do not have it.')" "$(L 'La clave no cambia. Si tiene contraseña, el comando la pide. Después, este script puede decir su tipo:' 'The key does not change. If it has a passphrase, the command asks for it. After that, this script can tell its type:')$cpub"
+  fi
 
   # ¿Este Mac acepta conexiones SSH? Sin sudo: se intenta abrir el puerto 22 local.
   # Siempre deja constancia, esté activada o no.

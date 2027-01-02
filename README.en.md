@@ -82,7 +82,7 @@ The script uses the macOS language (System Settings > General > Language & Regio
 With `--summary`. Without that option, the explanation of each check also appears between the two blocks.
 
 ```
-ssh-postcuantico-mac.sh 3.1.0 (2027-01-01) | macOS 27.3.1 | OpenSSH 10.6p1
+ssh-postcuantico-mac.sh 3.1.1 (2027-01-02) | macOS 27.3.1 | OpenSSH 10.6p1
 2026-12-31 20:04 CET | Read only
 
 == CURRENT STATE: IMPROVEMENTS NEEDED (3 to improve, 7 good) ==

@@ -1,5 +1,10 @@
 # Cambios
 
+## 3.1.1 (2027-01-02)
+
+- Claves privadas sin su fichero `.pub`: WARN, con el comando para crearlo. El script lee el tipo de una clave en su `.pub`; sin él, no salía en la tabla ni en el calendario de NIST, y no lo decía.
+- README: por qué no usar RSA-4096 y olvidarse.
+
 ## 3.1.0 (2027-01-01)
 
 Mac, Linux, Windows y router. El script sigue el [calendario de NIST](https://csrc.nist.gov/projects/crypto-transitions/timelines) del 30 de diciembre de 2026 para todas las claves.

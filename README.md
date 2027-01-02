@@ -82,7 +82,7 @@ El script usa el idioma de macOS (Ajustes del Sistema > General > Idioma y regi�
 Con `--resumen`. Sin esa opción, entre los dos bloques sale además la explicación de cada comprobación.
 
 ```
-ssh-postcuantico-mac.sh 3.1.0 (2027-01-01) | macOS 27.3.1 | OpenSSH 10.6p1
+ssh-postcuantico-mac.sh 3.1.1 (2027-01-02) | macOS 27.3.1 | OpenSSH 10.6p1
 2026-12-31 20:04 CET | Solo lectura
 
 == ESTADO ACTUAL: HAY COSAS QUE MEJORAR (3 por mejorar, 7 correctas) ==
